@@ -38,16 +38,21 @@ function normaliseElectricity(data) {
   return data;
 }
 
-function assertSubmeterHasRate(house) {
+function assertValidElectricity(house) {
+  if (house.type === 'flat' && house.electricityType === 'shared') {
+    throw AppError.badRequest(
+      "A flat has one unit, so electricity can't be shared. Choose submeter or not billed.",
+    );
+  }
   if (house.electricityType === 'submeter' && !(house.ratePerUnit > 0)) {
     throw AppError.badRequest('Enter the rate per unit for a house with submeters');
   }
 }
 
 /** Turns the unique-index error into a message the user understands. */
-async function saveHouse(house) {
+async function saveHouse(house, session) {
   try {
-    return await house.save();
+    return await house.save({ session });
   } catch (err) {
     if (err?.code === 11000) {
       throw AppError.conflict(`A house named "${house.name}" already exists`);
@@ -77,11 +82,27 @@ export async function getHouse(id) {
   return withCounts(house, counts);
 }
 
-export async function createHouse(data) {
+/**
+ * Creates a house. A flat is created together with its one unit (a room
+ * named "Flat"), in one transaction, so a flat never exists without it.
+ */
+export async function createHouse({ flat, ...data }) {
   const house = new House({ ...normaliseElectricity(data), nameKey: toMatchKey(data.name) });
-  assertSubmeterHasRate(house);
-  await saveHouse(house);
-  return withCounts(house, {});
+  assertValidElectricity(house);
+
+  if (house.type !== 'flat') {
+    await saveHouse(house);
+    return withCounts(house, {});
+  }
+
+  await runInTransaction(async (session) => {
+    await saveHouse(house, session);
+    await Room.create(
+      [{ ...flat, house: house._id, name: 'Flat', nameKey: 'flat', floor: 0, status: 'vacant' }],
+      { session },
+    );
+  });
+  return getHouse(house._id);
 }
 
 export async function updateHouse(id, changes) {
@@ -89,7 +110,7 @@ export async function updateHouse(id, changes) {
   house.set(normaliseElectricity(changes));
   if (changes.name) house.nameKey = toMatchKey(changes.name);
   // Checked on the merged result, so switching to submeter without a rate fails too.
-  assertSubmeterHasRate(house);
+  assertValidElectricity(house);
   await saveHouse(house);
   return getHouse(id);
 }

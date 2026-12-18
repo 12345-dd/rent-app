@@ -13,6 +13,7 @@ import {
   floorBadge,
   floorLabel,
   MAX_FLOOR,
+  PROPERTY_OPTIONS,
   ROOM_STATUS,
   STATUS_ORDER,
 } from '../constants';
@@ -44,9 +45,10 @@ export function HouseDetailPage() {
     );
   }
 
+  const isFlat = house.type === 'flat';
   const showMeter = house.electricityType === 'submeter';
-  // Top floor first, like looking at the building from outside.
-  const floors = groupByFloor(rooms).reverse();
+  // A flat has exactly one unit (created with it).
+  const flatUnit = isFlat ? rooms[0] : undefined;
 
   return (
     <section className="space-y-6">
@@ -54,88 +56,39 @@ export function HouseDetailPage() {
 
       <HouseHeader
         house={house}
+        flatUnit={flatUnit}
         onEdit={() => setEditingHouse(true)}
         onDelete={() => setDeleting(true)}
       />
 
-      {/* the building */}
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold text-navy-900">
-            Rooms <span className="text-slate-400">({house.roomCounts.total})</span>
-          </h2>
-          {rooms.length > 0 && (
-            <Button size="sm" onClick={() => setRoomDialog({})}>
-              <Plus size={18} aria-hidden="true" />
-              Add room
-            </Button>
-          )}
+      <ErrorBox error={roomsQuery.error} />
+
+      {roomsQuery.isPending && (
+        <div className="h-48 animate-pulse rounded-2xl bg-white ring-1 ring-slate-200/70" />
+      )}
+
+      {isFlat && flatUnit && (
+        <div>
+          <h2 className="mb-3 text-lg font-extrabold text-navy-900">The flat</h2>
+          <div className="max-w-md">
+            <RoomCard
+              room={flatUnit}
+              showMeter={showMeter}
+              onEdit={() => setRoomDialog({ room: flatUnit })}
+            />
+          </div>
         </div>
+      )}
 
-        <ErrorBox error={roomsQuery.error} className="mb-3" />
-
-        {roomsQuery.isPending && (
-          <div className="h-48 animate-pulse rounded-2xl bg-white ring-1 ring-slate-200/70" />
-        )}
-
-        {!roomsQuery.isPending && rooms.length === 0 && (
-          <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-navy-900 text-amber-300 shadow-lg shadow-navy-900/20">
-              <DoorOpen size={26} aria-hidden="true" />
-            </span>
-            <h3 className="mt-4 text-lg font-extrabold text-navy-900">No rooms yet</h3>
-            <p className="mt-1 text-slate-500">Add each room with its floor and usual rent.</p>
-            <Button size="lg" className="mt-5" onClick={() => setRoomDialog({})}>
-              <Plus size={20} aria-hidden="true" />
-              Add the first room
-            </Button>
-          </div>
-        )}
-
-        {floors.length > 0 && (
-          <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
-            {floors.map(({ floor, rooms: floorRooms }) => (
-              <div
-                key={floor}
-                className="grid border-b border-dashed border-slate-200 last:border-b-0 md:grid-cols-[11rem_1fr]"
-              >
-                {/* floor label */}
-                <div className="flex items-center gap-3 bg-slate-50/80 px-4 py-3 md:flex-col md:items-start md:justify-center md:border-r md:border-slate-100 md:px-5">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-navy-900 text-lg font-black text-amber-300 shadow-sm">
-                    {floorBadge(floor)}
-                  </span>
-                  <div>
-                    <p className="font-extrabold text-navy-900">{floorLabel(floor)}</p>
-                    <p className="text-xs font-medium text-slate-500">
-                      {floorRooms.length} room{floorRooms.length === 1 ? '' : 's'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* rooms on this floor */}
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 p-3 sm:p-4">
-                  {floorRooms.map((room) => (
-                    <RoomCard
-                      key={room._id}
-                      room={room}
-                      showMeter={showMeter}
-                      onEdit={() => setRoomDialog({ room })}
-                    />
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setRoomDialog({ floor })}
-                    className="flex min-h-24 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-200 p-4 text-sm font-bold text-slate-400 transition hover:border-navy-900 hover:bg-slate-50 hover:text-navy-900 focus-visible:outline-2 focus-visible:outline-brand-600"
-                  >
-                    <Plus size={20} aria-hidden="true" />
-                    Add room on {floorLabel(floor).toLowerCase()}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {!isFlat && !roomsQuery.isPending && (
+        <BuildingView
+          house={house}
+          rooms={rooms}
+          showMeter={showMeter}
+          onAddRoom={(floor) => setRoomDialog(floor === undefined ? {} : { floor })}
+          onEditRoom={(room) => setRoomDialog({ room })}
+        />
+      )}
 
       <HouseFormDialog open={editingHouse} onClose={() => setEditingHouse(false)} house={house} />
       <DeleteHouseDialog
@@ -158,9 +111,87 @@ export function HouseDetailPage() {
   );
 }
 
-/** Navy banner: name, address, electricity, edit/delete and room stats. */
-function HouseHeader({ house, onEdit, onDelete }) {
+/** Row house: one band per floor, top floor first, like the building from outside. */
+function BuildingView({ house, rooms, showMeter, onAddRoom, onEditRoom }) {
+  const floors = groupByFloor(rooms).reverse();
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-extrabold text-navy-900">
+          Rooms <span className="text-slate-400">({house.roomCounts.total})</span>
+        </h2>
+        {rooms.length > 0 && (
+          <Button size="sm" onClick={() => onAddRoom()}>
+            <Plus size={18} aria-hidden="true" />
+            Add room
+          </Button>
+        )}
+      </div>
+
+      {rooms.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-navy-900 text-amber-300 shadow-lg shadow-navy-900/20">
+            <DoorOpen size={26} aria-hidden="true" />
+          </span>
+          <h3 className="mt-4 text-lg font-extrabold text-navy-900">No rooms yet</h3>
+          <p className="mt-1 text-slate-500">Add each room with its floor and usual rent.</p>
+          <Button size="lg" className="mt-5" onClick={() => onAddRoom()}>
+            <Plus size={20} aria-hidden="true" />
+            Add the first room
+          </Button>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
+          {floors.map(({ floor, rooms: floorRooms }) => (
+            <div
+              key={floor}
+              className="grid border-b border-dashed border-slate-200 last:border-b-0 md:grid-cols-[11rem_1fr]"
+            >
+              {/* floor label */}
+              <div className="flex items-center gap-3 bg-slate-50/80 px-4 py-3 md:flex-col md:items-start md:justify-center md:border-r md:border-slate-100 md:px-5">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-navy-900 text-lg font-black text-amber-300 shadow-sm">
+                  {floorBadge(floor)}
+                </span>
+                <div>
+                  <p className="font-extrabold text-navy-900">{floorLabel(floor)}</p>
+                  <p className="text-xs font-medium text-slate-500">
+                    {floorRooms.length} room{floorRooms.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+
+              {/* rooms on this floor */}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 p-3 sm:p-4">
+                {floorRooms.map((room) => (
+                  <RoomCard
+                    key={room._id}
+                    room={room}
+                    showMeter={showMeter}
+                    onEdit={() => onEditRoom(room)}
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onAddRoom(floor)}
+                  className="flex min-h-24 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-200 p-4 text-sm font-bold text-slate-400 transition hover:border-navy-900 hover:bg-slate-50 hover:text-navy-900 focus-visible:outline-2 focus-visible:outline-brand-600"
+                >
+                  <Plus size={20} aria-hidden="true" />
+                  Add room on {floorLabel(floor).toLowerCase()}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Navy banner: name, address, type + electricity, edit/delete and stats. */
+function HouseHeader({ house, flatUnit, onEdit, onDelete }) {
   const electricity = ELECTRICITY_OPTIONS.find((o) => o.value === house.electricityType);
+  const property = PROPERTY_OPTIONS.find((o) => o.value === house.type);
   const counts = house.roomCounts;
 
   return (
@@ -175,13 +206,13 @@ function HouseHeader({ house, onEdit, onDelete }) {
             <MapPin size={15} className="shrink-0" aria-hidden="true" />
             {house.address || 'No address added'}
           </p>
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1 text-xs font-semibold ring-1 ring-white/15">
-            <span className="grid size-6 place-items-center rounded-full bg-amber-400 text-navy-900">
-              <electricity.icon size={13} aria-hidden="true" />
-            </span>
-            {electricity.label}
-            {house.electricityType === 'submeter' && ` · ${formatRupees(house.ratePerUnit)} per unit`}
-          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Chip icon={property.icon}>{property.label}</Chip>
+            <Chip icon={electricity.icon}>
+              {electricity.label}
+              {house.electricityType === 'submeter' && ` · ${formatRupees(house.ratePerUnit)} per unit`}
+            </Chip>
+          </div>
         </div>
 
         <div className="flex gap-2">
@@ -205,17 +236,45 @@ function HouseHeader({ house, onEdit, onDelete }) {
       </div>
 
       <dl className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        <Stat label="Rooms" value={counts.total} />
-        {STATUS_ORDER.map((status) => (
-          <Stat
-            key={status}
-            label={ROOM_STATUS[status].label}
-            value={counts[status]}
-            dot={ROOM_STATUS[status].dot}
-          />
-        ))}
+        {flatUnit ? (
+          <>
+            <Stat
+              label="Status"
+              value={ROOM_STATUS[flatUnit.status].label}
+              dot={ROOM_STATUS[flatUnit.status].dot}
+            />
+            <Stat label="Rent" value={formatRupees(flatUnit.defaultRent)} />
+            <Stat
+              label="Deposit"
+              value={flatUnit.defaultDeposit ? formatRupees(flatUnit.defaultDeposit) : '—'}
+            />
+          </>
+        ) : (
+          <>
+            <Stat label="Rooms" value={counts.total} />
+            {STATUS_ORDER.map((status) => (
+              <Stat
+                key={status}
+                label={ROOM_STATUS[status].label}
+                value={counts[status]}
+                dot={ROOM_STATUS[status].dot}
+              />
+            ))}
+          </>
+        )}
       </dl>
     </header>
+  );
+}
+
+function Chip({ icon: Icon, children }) {
+  return (
+    <p className="inline-flex items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1 text-xs font-semibold ring-1 ring-white/15">
+      <span className="grid size-6 place-items-center rounded-full bg-amber-400 text-navy-900">
+        <Icon size={13} aria-hidden="true" />
+      </span>
+      {children}
+    </p>
   );
 }
 
@@ -226,7 +285,7 @@ function Stat({ label, value, dot }) {
         {dot && <span className={`size-2 rounded-full ${dot}`} aria-hidden="true" />}
         {label}
       </dt>
-      <dd className="mt-0.5 text-2xl font-black">{value}</dd>
+      <dd className="mt-0.5 truncate text-2xl font-black">{value}</dd>
     </div>
   );
 }

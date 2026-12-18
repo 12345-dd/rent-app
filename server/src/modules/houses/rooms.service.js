@@ -23,7 +23,10 @@ export async function listRoomsByHouse(houseId) {
 }
 
 export async function createRoom(data) {
-  await findHouseOrThrow(data.house);
+  const house = await findHouseOrThrow(data.house);
+  if (house.type === 'flat') {
+    throw AppError.conflict('A flat has only one unit. Edit the flat instead of adding a room.');
+  }
   // New rooms always start empty; status changes only through move-in.
   const room = new Room({ ...data, nameKey: toMatchKey(data.name), status: 'vacant' });
   return saveRoom(room);

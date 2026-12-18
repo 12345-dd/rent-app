@@ -13,6 +13,7 @@ export function DeleteHouseDialog({ open, onClose, house, onDeleted }) {
   const remove = useDeleteHouse();
   const { total, occupied, notice } = house.roomCounts;
   const withTenants = occupied + notice;
+  const isFlat = house.type === 'flat';
 
   const close = () => {
     remove.reset();
@@ -23,8 +24,9 @@ export function DeleteHouseDialog({ open, onClose, house, onDeleted }) {
     return (
       <Modal open={open} onClose={close} title={`Can't delete ${house.name} yet`}>
         <p className="text-slate-600">
-          {withTenants} room{withTenants === 1 ? '' : 's'} still {withTenants === 1 ? 'has' : 'have'}{' '}
-          tenants. Move them out first, then you can delete the house.
+          {isFlat
+            ? 'A family still lives in this flat. Move them out first, then you can delete it.'
+            : `${withTenants} room${withTenants === 1 ? ' still has' : 's still have'} tenants. Move them out first, then you can delete the house.`}
         </p>
         <div className="mt-6 flex justify-end">
           <Button variant="secondary" onClick={close}>
@@ -39,7 +41,7 @@ export function DeleteHouseDialog({ open, onClose, house, onDeleted }) {
     <Modal open={open} onClose={close} title={`Delete ${house.name}?`}>
       <ErrorBox error={remove.error} className="mb-4" />
       <p className="text-slate-600">
-        {total > 0
+        {total > 0 && !isFlat
           ? `This also deletes its ${total} room${total === 1 ? '' : 's'}. This cannot be undone.`
           : 'This cannot be undone.'}
       </p>

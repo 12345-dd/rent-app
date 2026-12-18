@@ -17,7 +17,7 @@ export function RoomFormDialog({ open, onClose, house, room, suggestedName, sugg
     <Modal
       open={open}
       onClose={onClose}
-      title={room ? `Edit ${room.name}` : 'Add a room'}
+      title={house.type === 'flat' ? 'Edit flat' : room ? `Edit ${room.name}` : 'Add a room'}
       description={house.name}
     >
       <RoomForm
@@ -33,6 +33,8 @@ export function RoomFormDialog({ open, onClose, house, room, suggestedName, sugg
 
 function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
   const save = useSaveRoom(room?._id);
+  // A flat's single unit keeps its name and floor; only rent, deposit and meter change.
+  const isFlat = house.type === 'flat';
   const {
     register,
     handleSubmit,
@@ -55,12 +57,12 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <ErrorBox error={save.error} />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={isFlat ? 'hidden' : 'grid gap-4 sm:grid-cols-2'}>
         <TextField
           label="Room name"
           placeholder="e.g. Room 1"
           icon={DoorOpen}
-          autoFocus
+          autoFocus={!isFlat}
           error={errors.name?.message}
           {...register('name')}
         />
@@ -98,7 +100,7 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
       {house.electricityType === 'submeter' && (
         <TextField
           label="Meter number (optional)"
-          placeholder="Number printed on the room's meter"
+          placeholder={isFlat ? "Number printed on the flat's meter" : "Number printed on the room's meter"}
           icon={Gauge}
           error={errors.meterNumber?.message}
           {...register('meterNumber')}

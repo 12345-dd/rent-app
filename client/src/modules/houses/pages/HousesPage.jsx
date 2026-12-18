@@ -32,7 +32,7 @@ export function HousesPage() {
         {houses?.length > 0 && (
           <Button onClick={() => setAdding(true)}>
             <Plus size={20} aria-hidden="true" />
-            Add house
+            Add house or flat
           </Button>
         )}
       </header>
@@ -57,11 +57,11 @@ export function HousesPage() {
           </span>
           <h2 className="mt-5 text-xl font-extrabold text-navy-900">No houses yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-slate-500">
-            Add your first house, then add its rooms.
+            Add a row house (with its rooms) or a flat.
           </p>
           <Button size="lg" className="mt-6" onClick={() => setAdding(true)}>
             <Plus size={20} aria-hidden="true" />
-            Add your first house
+            Add your first house or flat
           </Button>
         </div>
       )}

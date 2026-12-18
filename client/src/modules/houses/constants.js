@@ -1,4 +1,22 @@
-import { Gauge, PlugZap, Split } from 'lucide-react';
+import { Building, Gauge, House, PlugZap, Split } from 'lucide-react';
+
+/** Same values as the server: a row house has rooms on floors; a flat is one unit. */
+export const PROPERTY_OPTIONS = [
+  {
+    value: 'rowHouse',
+    label: 'Row house',
+    description: 'Rooms on floors, one family per room',
+    icon: House,
+  },
+  {
+    value: 'flat',
+    label: 'Flat',
+    description: 'One flat, rented to one family',
+    icon: Building,
+  },
+];
+
+export const PROPERTY_LABEL = Object.fromEntries(PROPERTY_OPTIONS.map((o) => [o.value, o.label]));
 
 export const ELECTRICITY_OPTIONS = [
   {

@@ -2,6 +2,14 @@ import mongoose from 'mongoose';
 
 export const ELECTRICITY_TYPES = ['submeter', 'shared', 'none'];
 
+/**
+ * - rowHouse: several rooms on floors, one family per room
+ * - flat:     a single unit rented as a whole; it has exactly one "room"
+ *             (created together with the house) so billing and move-in work
+ *             the same way for both.
+ */
+export const PROPERTY_TYPES = ['rowHouse', 'flat'];
+
 const wholePaise = {
   validator: Number.isInteger,
   message: '{PATH} must be a whole number of paise',
@@ -21,6 +29,9 @@ const houseSchema = new mongoose.Schema(
     // "green  house" can't both exist.
     nameKey: { type: String, required: true, unique: true },
     address: { type: String, trim: true, default: '' },
+    // Set when the house is created and not editable afterwards. Houses saved
+    // before this field existed read as rowHouse.
+    type: { type: String, enum: PROPERTY_TYPES, default: 'rowHouse' },
     electricityType: { type: String, enum: ELECTRICITY_TYPES, default: 'submeter' },
     // Price of one unit (kWh) in paise, e.g. ₹9.50 -> 950. Only used for `submeter`.
     ratePerUnit: { type: Number, min: 0, default: 0, validate: wholePaise },

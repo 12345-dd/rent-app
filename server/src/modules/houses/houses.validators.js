@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { notEmpty, objectId, optionalText, paise, text } from '../../shared/validation/common.js';
-import { ELECTRICITY_TYPES } from './house.model.js';
+import { ELECTRICITY_TYPES, PROPERTY_TYPES } from './house.model.js';
 import { MAX_FLOOR, MIN_FLOOR } from './room.model.js';
 
 const houseFields = {
@@ -12,13 +12,41 @@ const houseFields = {
   ratePerUnit: paise('Rate per unit'),
 };
 
-export const createHouseSchema = z.object({
-  ...houseFields,
-  address: houseFields.address.default(''),
-  ratePerUnit: houseFields.ratePerUnit.default(0),
+// The single unit of a flat, sent together with the house.
+const flatUnitSchema = z.object({
+  defaultRent: paise('Rent').min(100, 'Rent must be at least ₹1'),
+  defaultDeposit: paise('Deposit').default(0),
+  meterNumber: optionalText('Meter number', { max: 30 }).default(''),
 });
 
+export const createHouseSchema = z
+  .object({
+    ...houseFields,
+    address: houseFields.address.default(''),
+    ratePerUnit: houseFields.ratePerUnit.default(0),
+    type: z.enum(PROPERTY_TYPES, { error: 'Type must be rowHouse or flat' }).default('rowHouse'),
+    // Checked below, and only for a flat: a row house gets its rooms one by one.
+    flat: z.unknown().optional(),
+  })
+  .transform(({ flat, ...house }, ctx) => {
+    if (house.type !== 'flat') return house;
+
+    if (flat === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['flat'], message: 'Enter the rent of the flat' });
+      return z.NEVER;
+    }
+    const unit = flatUnitSchema.safeParse(flat);
+    if (!unit.success) {
+      for (const issue of unit.error.issues) {
+        ctx.addIssue({ ...issue, path: ['flat', ...issue.path] });
+      }
+      return z.NEVER;
+    }
+    return { ...house, flat: unit.data };
+  });
+
 // PATCH: every field optional, but at least one must be sent.
+// `type` is not here: a row house with rooms can't simply become a flat.
 export const updateHouseSchema = z
   .object(houseFields)
   .partial()
