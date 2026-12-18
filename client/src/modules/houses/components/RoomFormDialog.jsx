@@ -1,0 +1,100 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { DoorOpen, Gauge, IndianRupee, ShieldCheck } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { Button } from '../../../shared/ui/Button';
+import { ErrorBox } from '../../../shared/ui/ErrorBox';
+import { Modal } from '../../../shared/ui/Modal';
+import { TextField } from '../../../shared/ui/TextField';
+import { paiseToInput } from '../../../shared/utils/money';
+import { useSaveRoom } from '../queries';
+import { roomFormSchema } from '../schemas';
+
+/** Add a room to `house` (no `room`) or edit one. */
+export function RoomFormDialog({ open, onClose, house, room, suggestedName }) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={room ? `Edit ${room.name}` : 'Add a room'}
+      description={house.name}
+    >
+      <RoomForm house={house} room={room} suggestedName={suggestedName} onClose={onClose} />
+    </Modal>
+  );
+}
+
+function RoomForm({ house, room, suggestedName, onClose }) {
+  const save = useSaveRoom(room?._id);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(roomFormSchema),
+    defaultValues: {
+      name: room?.name ?? suggestedName ?? '',
+      defaultRent: room ? paiseToInput(room.defaultRent) : '',
+      defaultDeposit: room?.defaultDeposit ? paiseToInput(room.defaultDeposit) : '',
+      meterNumber: room?.meterNumber ?? '',
+    },
+  });
+
+  const onSubmit = (data) =>
+    save.mutate(room ? data : { ...data, house: house._id }, { onSuccess: onClose });
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <ErrorBox error={save.error} />
+
+      <TextField
+        label="Room name"
+        placeholder="e.g. Room 1"
+        icon={DoorOpen}
+        autoFocus
+        error={errors.name?.message}
+        {...register('name')}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Monthly rent"
+          placeholder="e.g. 6500"
+          icon={IndianRupee}
+          inputMode="decimal"
+          error={errors.defaultRent?.message}
+          {...register('defaultRent')}
+        />
+        <TextField
+          label="Deposit (optional)"
+          placeholder="e.g. 13000"
+          icon={ShieldCheck}
+          inputMode="decimal"
+          error={errors.defaultDeposit?.message}
+          {...register('defaultDeposit')}
+        />
+      </div>
+      <p className="-mt-2 text-xs text-slate-500">
+        These are the usual amounts; you can change them for each tenant at move-in.
+      </p>
+
+      {house.electricityType === 'submeter' && (
+        <TextField
+          label="Meter number (optional)"
+          placeholder="Number printed on the room's meter"
+          icon={Gauge}
+          error={errors.meterNumber?.message}
+          {...register('meterNumber')}
+        />
+      )}
+
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={save.isPending}>
+          {room ? 'Save changes' : 'Add room'}
+        </Button>
+      </div>
+    </form>
+  );
+}

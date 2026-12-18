@@ -1,8 +1,8 @@
 import cors from 'cors';
 import express from 'express';
 import { env } from './config/env.js';
-import { errorHandler, notFound } from './middleware/errorHandler.js';
-import apiRoutes from './routes/index.js';
+import apiRoutes from './routes.js';
+import { errorHandler, notFound } from './shared/http/errorHandler.js';
 
 /**
  * Builds the Express app without starting it or connecting to the database.

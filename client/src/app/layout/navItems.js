@@ -1,0 +1,33 @@
+import { Building2, LayoutDashboard, ReceiptIndianRupee, Users } from 'lucide-react';
+
+/**
+ * The app's main sections, grouped as they appear in the sidebar.
+ * `soon: true` items are shown greyed out until their step is built;
+ * then add `to` and remove `soon`. `title` is shown in the top bar; `short` is the label in the phone bottom bar.
+ */
+export const NAV_SECTIONS = [
+  {
+    title: 'Overview',
+    items: [{ label: 'Dashboard', short: 'Home', title: 'Dashboard', icon: LayoutDashboard, to: '/', end: true }],
+  },
+  {
+    title: 'Manage',
+    items: [
+      { label: 'Houses & rooms', short: 'Houses', title: 'Houses', icon: Building2, to: '/houses' },
+      { label: 'Tenants', icon: Users, soon: true },
+      { label: 'Billing', icon: ReceiptIndianRupee, soon: true },
+    ],
+  },
+];
+
+/** Title for the top bar, from the current path. */
+export function pageTitle(pathname) {
+  for (const section of NAV_SECTIONS) {
+    for (const item of section.items) {
+      if (!item.to) continue;
+      const match = item.end ? pathname === item.to : pathname.startsWith(item.to);
+      if (match) return item.title ?? item.label;
+    }
+  }
+  return 'Rent Manager';
+}

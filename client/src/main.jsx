@@ -3,8 +3,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import '@fontsource-variable/plus-jakarta-sans';
-import App from './App.jsx';
-import { AuthProvider } from './context/AuthProvider.jsx';
+import App from './app/App.jsx';
+import { AuthProvider } from './modules/auth';
 import './index.css';
 
 const queryClient = new QueryClient({

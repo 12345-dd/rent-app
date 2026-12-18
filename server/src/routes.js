@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import { authRouter, requireAuth } from './modules/auth/index.js';
+import { housesRouter, roomsRouter } from './modules/houses/index.js';
+
+/**
+ * Every module's routes are mounted here, under /api.
+ */
+const router = Router();
+
+// Public: only login (and /auth/me, which checks the token itself).
+router.use('/auth', authRouter);
+
+// Everything mounted below this line requires a valid token.
+// Putting auth here, instead of on each route, means a new route can't be
+// left unprotected by forgetting to add the middleware.
+router.use(requireAuth);
+
+router.use('/houses', housesRouter);
+router.use('/rooms', roomsRouter);
+
+export default router;

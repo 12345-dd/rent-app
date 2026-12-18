@@ -50,24 +50,43 @@ There is no sign-up and no per-person password. Everyone types **their name** an
 records can show who received a payment or entered a reading. Names are matched ignoring
 capital letters and extra spaces ("papa" and "Papa" are the same person).
 
-## Project structure
+## Project structure (modular monolith)
+
+One server and one client, each split into **modules**: one folder per
+feature, holding everything that feature needs. A module exposes a public
+`index.js`; other code imports only from that file, never from files inside
+another module. Shared building blocks with no feature knowledge live in
+`shared/`.
 
 ```
 server/
-  server.js            starts the app: connect DB, then listen
-  src/app.js           Express app (no DB, no listen; importable by tests)
-  src/config/          env validation, DB connection
-  src/utils/           AppError, runInTransaction
-  src/models/          Mongoose models
-  src/routes/          URL → middleware → controller
-  src/controllers/     thin: read request, call a service, send response
-  src/services/        business logic (billing, ledger, settlement…)
-  src/middleware/      auth, validate, errorHandler
-  src/validators/      Zod schemas for request bodies
+  server.js              starts the app: connect DB, then listen
+  src/app.js             Express app (no DB, no listen; importable by tests)
+  src/routes.js          mounts every module's routes under /api
+  src/config/            env validation, DB connection
+  src/shared/            errors, validate + errorHandler, transactions, Zod helpers
+  src/modules/
+    auth/                login, JWT, requireAuth, User model
+    houses/              houses + rooms
+      index.js             public API of the module
+      *.model.js           Mongoose models
+      *.validators.js      Zod schemas for requests
+      *.routes.js          URL -> validate -> controller
+      *.controller.js      thin: read request, call service, send response
+      *.service.js         business rules (the part unit tests target)
+
 client/src/
-  api/                 axios instance + one file per resource
-  pages/  components/  hooks/  context/  schemas/  utils/
+  main.jsx               providers (React Query, router, auth)
+  app/                   routes, layout (sidebar, top bar, mobile nav), 404
+  shared/                api client, UI parts (Button, Modal…), money/date utils
+  modules/
+    auth/  dashboard/  houses/
+      index.js             public API (pages, hooks other code may use)
+      api.js  queries.js  schemas.js  components/  pages/
 ```
+
+Adding a feature = adding a module folder, mounting its routes in
+`server/src/routes.js`, and its pages in `client/src/app/App.jsx`.
 
 ## API conventions
 
