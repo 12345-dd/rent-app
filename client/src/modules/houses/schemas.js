@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { rupeesField } from '../../shared/validation/money';
+import { MAX_FLOOR, MIN_FLOOR } from './constants';
 
 // Same rules as server/src/modules/houses/houses.validators.js.
 // Form inputs are text; after validation, money fields are paise.
@@ -23,6 +24,8 @@ export const houseFormSchema = z
 
 export const roomFormSchema = z.object({
   name: z.string().trim().min(1, 'Enter the room name').max(40, 'Name is too long'),
+  // The <select> is registered with valueAsNumber, so this arrives as a number.
+  floor: z.number({ error: 'Choose a floor' }).int().min(MIN_FLOOR).max(MAX_FLOOR),
   defaultRent: rupeesField('rent', { min: 100 }),
   defaultDeposit: rupeesField('deposit', { required: false }),
   meterNumber: z.string().trim().max(30, 'Meter number is too long'),

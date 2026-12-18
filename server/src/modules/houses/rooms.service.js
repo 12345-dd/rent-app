@@ -14,12 +14,12 @@ async function saveRoom(room) {
   }
 }
 
-/** Rooms of one house, sorted naturally: "Room 2" comes before "Room 10". */
+/** Rooms of one house, by floor, then by name naturally ("Room 2" before "Room 10"). */
 export async function listRoomsByHouse(houseId) {
   await findHouseOrThrow(houseId);
   return Room.find({ house: houseId })
     .collation({ locale: 'en', numericOrdering: true })
-    .sort({ name: 1 });
+    .sort({ floor: 1, name: 1 });
 }
 
 export async function createRoom(data) {

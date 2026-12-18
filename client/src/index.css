@@ -111,4 +111,15 @@
   body {
     @apply min-h-dvh bg-slate-50 text-slate-900 antialiased;
   }
+
+  /* No visible scrollbars anywhere (page, sidebar, dialogs). Areas still
+     scroll with the mouse wheel, touchpad, finger and keyboard; only the bar
+     itself is hidden. Firefox/Chrome/Edge use scrollbar-width, Safari the
+     ::-webkit-scrollbar rule. */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
 }

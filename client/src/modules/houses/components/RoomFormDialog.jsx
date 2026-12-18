@@ -1,16 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { DoorOpen, Gauge, IndianRupee, ShieldCheck } from 'lucide-react';
+import { DoorOpen, Gauge, IndianRupee, Layers, ShieldCheck } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { Modal } from '../../../shared/ui/Modal';
+import { SelectField } from '../../../shared/ui/SelectField';
 import { TextField } from '../../../shared/ui/TextField';
 import { paiseToInput } from '../../../shared/utils/money';
+import { FLOOR_OPTIONS } from '../constants';
 import { useSaveRoom } from '../queries';
 import { roomFormSchema } from '../schemas';
 
 /** Add a room to `house` (no `room`) or edit one. */
-export function RoomFormDialog({ open, onClose, house, room, suggestedName }) {
+export function RoomFormDialog({ open, onClose, house, room, suggestedName, suggestedFloor = 0 }) {
   return (
     <Modal
       open={open}
@@ -18,12 +20,18 @@ export function RoomFormDialog({ open, onClose, house, room, suggestedName }) {
       title={room ? `Edit ${room.name}` : 'Add a room'}
       description={house.name}
     >
-      <RoomForm house={house} room={room} suggestedName={suggestedName} onClose={onClose} />
+      <RoomForm
+        house={house}
+        room={room}
+        suggestedName={suggestedName}
+        suggestedFloor={suggestedFloor}
+        onClose={onClose}
+      />
     </Modal>
   );
 }
 
-function RoomForm({ house, room, suggestedName, onClose }) {
+function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
   const save = useSaveRoom(room?._id);
   const {
     register,
@@ -33,6 +41,7 @@ function RoomForm({ house, room, suggestedName, onClose }) {
     resolver: zodResolver(roomFormSchema),
     defaultValues: {
       name: room?.name ?? suggestedName ?? '',
+      floor: room?.floor ?? suggestedFloor,
       defaultRent: room ? paiseToInput(room.defaultRent) : '',
       defaultDeposit: room?.defaultDeposit ? paiseToInput(room.defaultDeposit) : '',
       meterNumber: room?.meterNumber ?? '',
@@ -46,14 +55,23 @@ function RoomForm({ house, room, suggestedName, onClose }) {
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <ErrorBox error={save.error} />
 
-      <TextField
-        label="Room name"
-        placeholder="e.g. Room 1"
-        icon={DoorOpen}
-        autoFocus
-        error={errors.name?.message}
-        {...register('name')}
-      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Room name"
+          placeholder="e.g. Room 1"
+          icon={DoorOpen}
+          autoFocus
+          error={errors.name?.message}
+          {...register('name')}
+        />
+        <SelectField
+          label="Floor"
+          icon={Layers}
+          options={FLOOR_OPTIONS}
+          error={errors.floor?.message}
+          {...register('floor', { valueAsNumber: true })}
+        />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField

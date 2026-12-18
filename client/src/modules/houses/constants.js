@@ -29,17 +29,19 @@ export const ELECTRICITY_LABEL = Object.fromEntries(
 export const ROOM_STATUS = {
   occupied: {
     label: 'Occupied',
-    card: 'bg-emerald-50 ring-emerald-200 hover:ring-emerald-300',
+    card: 'bg-emerald-50/60 ring-emerald-200 hover:ring-emerald-300',
     bar: 'bg-emerald-500',
     pill: 'bg-emerald-500 text-white',
     dot: 'bg-emerald-500',
+    soft: 'bg-emerald-100 text-emerald-700',
   },
   notice: {
     label: 'On notice',
-    card: 'bg-orange-50 ring-orange-200 hover:ring-orange-300',
+    card: 'bg-orange-50/60 ring-orange-200 hover:ring-orange-300',
     bar: 'bg-orange-500',
     pill: 'bg-orange-500 text-white',
     dot: 'bg-orange-500',
+    soft: 'bg-orange-100 text-orange-700',
   },
   vacant: {
     label: 'Vacant',
@@ -47,7 +49,30 @@ export const ROOM_STATUS = {
     bar: 'bg-slate-300',
     pill: 'bg-slate-200 text-slate-700',
     dot: 'bg-slate-300',
+    soft: 'bg-slate-100 text-slate-500',
   },
 };
 
 export const STATUS_ORDER = ['occupied', 'notice', 'vacant'];
+
+// Same range as the server: ground floor (0) up to the 3rd floor.
+export const MIN_FLOOR = 0;
+export const MAX_FLOOR = 3;
+
+/** 0 -> "Ground floor", 1 -> "1st floor", 2 -> "2nd floor", 3 -> "3rd floor". */
+export function floorLabel(floor) {
+  if (floor === 0) return 'Ground floor';
+  const suffix = { 1: 'st', 2: 'nd', 3: 'rd' }[floor] ?? 'th';
+  return `${floor}${suffix} floor`;
+}
+
+/** Short badge text: 0 -> "G", 2 -> "2". */
+export function floorBadge(floor) {
+  if (floor === 0) return 'G';
+  return String(floor);
+}
+
+export const FLOOR_OPTIONS = Array.from({ length: MAX_FLOOR - MIN_FLOOR + 1 }, (_, i) => {
+  const floor = MIN_FLOOR + i;
+  return { value: floor, label: floorLabel(floor) };
+});

@@ -2,6 +2,10 @@ import mongoose from 'mongoose';
 
 export const ROOM_STATUSES = ['vacant', 'occupied', 'notice'];
 
+// 0 = ground floor, 1 = 1st, 2 = 2nd, 3 = 3rd (the houses go up to 3 floors).
+export const MIN_FLOOR = 0;
+export const MAX_FLOOR = 3;
+
 const wholePaise = {
   validator: Number.isInteger,
   message: '{PATH} must be a whole number of paise',
@@ -20,6 +24,14 @@ const roomSchema = new mongoose.Schema(
     house: { type: mongoose.Schema.Types.ObjectId, ref: 'House', required: true },
     name: { type: String, required: true, trim: true },
     nameKey: { type: String, required: true },
+    // Rooms created before floors existed read as 0 (ground) thanks to the default.
+    floor: {
+      type: Number,
+      min: MIN_FLOOR,
+      max: MAX_FLOOR,
+      default: 0,
+      validate: { validator: Number.isInteger, message: 'floor must be a whole number' },
+    },
     // Defaults offered on the move-in form; each tenancy stores its own actual rent.
     defaultRent: { type: Number, required: true, min: 0, validate: wholePaise },
     defaultDeposit: { type: Number, min: 0, default: 0, validate: wholePaise },

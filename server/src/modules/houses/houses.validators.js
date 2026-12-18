@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { notEmpty, objectId, optionalText, paise, text } from '../../shared/validation/common.js';
 import { ELECTRICITY_TYPES } from './house.model.js';
+import { MAX_FLOOR, MIN_FLOOR } from './room.model.js';
 
 const houseFields = {
   name: text('House name', { min: 2, max: 60 }),
@@ -25,6 +26,11 @@ export const updateHouseSchema = z
 
 const roomFields = {
   name: text('Room name', { max: 40 }),
+  floor: z
+    .number({ error: 'Floor is required' })
+    .int('Floor must be a whole number')
+    .min(MIN_FLOOR, 'Choose ground, 1st, 2nd or 3rd floor')
+    .max(MAX_FLOOR, 'Choose ground, 1st, 2nd or 3rd floor'),
   defaultRent: paise('Rent').min(100, 'Rent must be at least ₹1'),
   defaultDeposit: paise('Deposit'),
   meterNumber: optionalText('Meter number', { max: 30 }),
@@ -33,6 +39,7 @@ const roomFields = {
 export const createRoomSchema = z.object({
   house: objectId,
   ...roomFields,
+  floor: roomFields.floor.default(0),
   defaultDeposit: roomFields.defaultDeposit.default(0),
   meterNumber: roomFields.meterNumber.default(''),
 });
