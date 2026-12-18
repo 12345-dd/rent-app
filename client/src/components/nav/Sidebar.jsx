@@ -1,4 +1,4 @@
-import { LogOut, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { LogOut, PanelLeftClose } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
 import { useAuth } from '../../hooks/useAuth';
 import { initials } from '../../utils/initials';
@@ -6,56 +6,52 @@ import { Logo } from '../Logo';
 import { NAV_SECTIONS } from './navItems';
 
 /**
- * Left sidebar.
- * - Large screens: always visible; can be collapsed to an icon-only strip.
- * - Smaller screens: a drawer that slides in over the page (`open`).
+ * Left sidebar, large screens only (phones use MobileNav).
+ * Can be collapsed to an icon-only strip; when collapsed, clicking the
+ * logo expands it again.
  */
-export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }) {
+export function Sidebar({ collapsed, onToggleCollapsed }) {
   const { user, signOut } = useAuth();
 
   return (
     <aside
       aria-label="Sidebar"
-      className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-[264px] shrink-0 flex-col overflow-hidden border-r border-slate-200/80 bg-white shadow-xl transition-[width,translate] duration-300 lg:static lg:translate-x-0 lg:shadow-none ${
-        open ? 'translate-x-0' : '-translate-x-full'
-      } ${collapsed ? 'lg:w-20' : 'lg:w-[264px]'}`}
+      className={`hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-slate-200/80 bg-white transition-[width] duration-300 lg:flex ${
+        collapsed ? 'w-20' : 'w-[264px]'
+      }`}
     >
-      {/* header: logo + collapse / close buttons */}
+      {/* header: logo + collapse button */}
       <div
-        className={`flex h-16 shrink-0 items-center border-b border-slate-100 px-4 ${
-          collapsed ? 'lg:justify-center lg:px-2' : 'justify-between'
+        className={`flex h-16 shrink-0 items-center border-b border-slate-100 ${
+          collapsed ? 'justify-center px-2' : 'justify-between px-4'
         }`}
       >
-        <Link to="/" onClick={onClose} aria-label="Rent Manager home" className="rounded-lg">
-          {/* icon only when collapsed (large screens) */}
-          <span className={collapsed ? 'lg:hidden' : ''}>
-            <Logo />
-          </span>
-          {collapsed && (
-            <span className="hidden lg:inline">
-              <Logo showName={false} />
-            </span>
-          )}
-        </Link>
-        {!collapsed && (
+        {collapsed ? (
           <button
             type="button"
             onClick={onToggleCollapsed}
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar"
-            className="hidden rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 lg:inline-flex"
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="rounded-lg transition hover:scale-105 hover:brightness-110"
           >
-            <PanelLeftClose size={18} aria-hidden="true" />
+            <Logo showName={false} />
           </button>
+        ) : (
+          <>
+            <Link to="/" aria-label="Rent Manager home" className="rounded-lg">
+              <Logo />
+            </Link>
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            >
+              <PanelLeftClose size={18} aria-hidden="true" />
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close menu"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:hidden"
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
       </div>
 
       {/* navigation */}
@@ -64,7 +60,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }) {
           <div key={section.title} className={index > 0 ? 'mt-6' : ''}>
             <p
               className={`mb-2 px-3.5 text-[10.5px] font-bold tracking-[0.12em] text-slate-400 uppercase ${
-                collapsed ? 'lg:sr-only' : ''
+                collapsed ? 'sr-only' : ''
               }`}
             >
               {section.title}
@@ -72,7 +68,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }) {
             <ul className="space-y-1">
               {section.items.map((item) => (
                 <li key={item.label}>
-                  <SidebarItem item={item} collapsed={collapsed} onNavigate={onClose} />
+                  <SidebarItem item={item} collapsed={collapsed} />
                 </li>
               ))}
             </ul>
@@ -80,22 +76,11 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }) {
         ))}
       </nav>
 
-      {/* footer: expand button (collapsed) + profile card */}
-      <div className="shrink-0 space-y-2 border-t border-slate-100 p-3">
-        {collapsed && (
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            aria-label="Expand sidebar"
-            title="Expand sidebar"
-            className="hidden w-full justify-center rounded-lg py-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 lg:flex"
-          >
-            <PanelLeftOpen size={18} aria-hidden="true" />
-          </button>
-        )}
+      {/* footer: profile card */}
+      <div className="shrink-0 border-t border-slate-100 p-3">
         <div
-          className={`flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 p-2.5 ${
-            collapsed ? 'lg:justify-center lg:p-1.5' : ''
+          className={`flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 ${
+            collapsed ? 'justify-center p-1.5' : 'p-2.5'
           }`}
         >
           <span
@@ -104,23 +89,25 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }) {
           >
             {initials(user?.name)}
           </span>
-          <div className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}>
-            <p className="truncate text-[13px] leading-tight font-bold text-slate-900">
-              {user?.name}
-            </p>
-            <p className="mt-0.5 text-[11px] font-medium text-slate-500">Family member</p>
-          </div>
-          <button
-            type="button"
-            onClick={signOut}
-            aria-label="Log out"
-            title="Log out"
-            className={`rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 ${
-              collapsed ? 'lg:hidden' : ''
-            }`}
-          >
-            <LogOut size={17} aria-hidden="true" />
-          </button>
+          {!collapsed && (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] leading-tight font-bold text-slate-900">
+                  {user?.name}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-500">Family member</p>
+              </div>
+              <button
+                type="button"
+                onClick={signOut}
+                aria-label="Log out"
+                title="Log out"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+              >
+                <LogOut size={17} aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
       </div>
     </aside>
@@ -128,12 +115,12 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }) {
 }
 
 /** One sidebar link (or a greyed-out "Soon" entry). */
-function SidebarItem({ item, collapsed, onNavigate }) {
+function SidebarItem({ item, collapsed }) {
   const { label, icon: Icon, to, end, soon } = item;
-  const base = `flex min-h-11 w-full items-center gap-3 rounded-lg px-3.5 text-[13.5px] font-semibold transition ${
-    collapsed ? 'lg:justify-center lg:px-0' : ''
+  const base = `flex min-h-11 w-full items-center gap-3 rounded-lg text-[13.5px] font-semibold transition ${
+    collapsed ? 'justify-center' : 'px-3.5'
   }`;
-  const text = <span className={`flex-1 truncate ${collapsed ? 'lg:sr-only' : ''}`}>{label}</span>;
+  const text = <span className={`flex-1 truncate ${collapsed ? 'sr-only' : ''}`}>{label}</span>;
 
   if (soon) {
     return (
@@ -144,13 +131,11 @@ function SidebarItem({ item, collapsed, onNavigate }) {
       >
         <Icon size={17} className="shrink-0 text-slate-300" aria-hidden="true" />
         {text}
-        <span
-          className={`rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-slate-500 uppercase ${
-            collapsed ? 'lg:hidden' : ''
-          }`}
-        >
-          Soon
-        </span>
+        {!collapsed && (
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-slate-500 uppercase">
+            Soon
+          </span>
+        )}
       </span>
     );
   }
@@ -159,7 +144,6 @@ function SidebarItem({ item, collapsed, onNavigate }) {
     <NavLink
       to={to}
       end={end}
-      onClick={onNavigate}
       title={collapsed ? label : undefined}
       className={({ isActive }) =>
         `${base} ${

@@ -3,17 +3,17 @@ import { Building2, LayoutDashboard, ReceiptIndianRupee, Users } from 'lucide-re
 /**
  * The app's main sections, grouped as they appear in the sidebar.
  * `soon: true` items are shown greyed out until their step is built;
- * then add `to` and remove `soon`. `title` is shown in the top bar.
+ * then add `to` and remove `soon`. `title` is shown in the top bar; `short` is the label in the phone bottom bar.
  */
 export const NAV_SECTIONS = [
   {
     title: 'Overview',
-    items: [{ label: 'Dashboard', title: 'Dashboard', icon: LayoutDashboard, to: '/', end: true }],
+    items: [{ label: 'Dashboard', short: 'Home', title: 'Dashboard', icon: LayoutDashboard, to: '/', end: true }],
   },
   {
     title: 'Manage',
     items: [
-      { label: 'Houses & rooms', icon: Building2, soon: true },
+      { label: 'Houses & rooms', short: 'Houses', icon: Building2, soon: true },
       { label: 'Tenants', icon: Users, soon: true },
       { label: 'Billing', icon: ReceiptIndianRupee, soon: true },
     ],
