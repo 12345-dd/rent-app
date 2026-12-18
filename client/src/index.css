@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/* Design tokens. Use `brand-*` for the app's own colour (bg-brand-600,
+   text-brand-700…) so the whole look can be re-tuned here in one place. */
+@theme {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Serif for big headings only, e.g. "Welcome Back" (class: font-display).
+     Georgia is built into every computer and phone, so nothing to download. */
+  --font-display: Georgia, Cambria, 'Times New Roman', Times, serif;
+
+  /* Deep navy for dark surfaces and the main button. Paired with amber (gold). */
+  --color-navy-600: #1a4a80;
+  --color-navy-700: #133d6d;
+  --color-navy-800: #062548;
+  --color-navy-900: #072b53;
+  --color-navy-950: #041c38;
+
+  /* Vivid royal blue. Gradients pair it with Tailwind's indigo/violet. */
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dae6ff;
+  --color-brand-200: #bdd3ff;
+  --color-brand-300: #90b6ff;
+  --color-brand-400: #5c8dff;
+  --color-brand-500: #3366ff;
+  --color-brand-600: #1f4bf5;
+  --color-brand-700: #1838e0;
+  --color-brand-800: #1a31b5;
+  --color-brand-900: #1c2f8e;
+  --color-brand-950: #141d56;
+
+  /* Animations, used as `motion-safe:animate-fade-up` etc. so people who turn
+     off motion in their phone settings don't get them. */
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-pop-in: pop-in 0.16s ease-out both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* `short:` applies on short windows (laptops with browser bars, phones
+   held sideways), e.g. `short:p-6`, so tall layouts still fit on one screen. */
+@custom-variant short (@media (max-height: 760px));
+
+/* Faint dot grid used on dark brand surfaces. */
+@utility bg-dots {
+  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Same, for light surfaces. */
+@utility bg-dots-light {
+  background-image: radial-gradient(rgb(20 66 55 / 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@layer base {
+  /* Standard 16px base (every rem-based size scales with this). Readability
+     comes from contrast and big touch targets rather than oversized text. */
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Very small phones (e.g. iPhone SE 1st gen, 320px wide): everything a bit
+     smaller so screens still fit without zooming or sideways scrolling. */
+  @media (max-width: 359px) {
+    html {
+      font-size: 15px;
+    }
+  }
+
+  body {
+    @apply min-h-dvh bg-slate-50 text-slate-900 antialiased;
+  }
+}
