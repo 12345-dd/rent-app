@@ -116,6 +116,21 @@ export async function updateHouse(id, changes) {
 }
 
 /**
+ * Checks other modules register to stop a house from being deleted.
+ * Each is `async (roomIds) => {}` and throws an AppError to refuse.
+ *
+ * Why not import the Tenancy model here? The tenancies module already depends
+ * on this module (to claim rooms). If houses also imported tenancies, the two
+ * would depend on each other in a circle. With a registered check, the
+ * dependency only points one way: tenancies -> houses.
+ */
+const deleteGuards = [];
+
+export function registerHouseDeleteGuard(guard) {
+  deleteGuards.push(guard);
+}
+
+/**
  * Deletes a house and its rooms, only while nobody lives there.
  * Both deletes run in one transaction, so we never end up with rooms whose
  * house is gone.
@@ -130,8 +145,10 @@ export async function deleteHouse(id) {
       `This house still has ${lived} room${lived === 1 ? '' : 's'} with tenants. Move them out first.`,
     );
   }
-  // From Step 3 on, rooms with past tenancies will also block deleting,
-  // so bills and payment history are never orphaned.
+  // Other modules can veto the delete, e.g. tenancies: a room with past
+  // tenants keeps their bills and payments, which must not be orphaned.
+  const roomIds = await Room.find({ house: house._id }).distinct('_id');
+  for (const guard of deleteGuards) await guard(roomIds);
 
   await runInTransaction(async (session) => {
     await Room.deleteMany({ house: house._id }, { session });

@@ -26,11 +26,16 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response.data.data,
+  // A file download (responseType: 'blob') is the file itself, not { success, data }.
+  (response) => (response.config.responseType === 'blob' ? response.data : response.data.data),
   (error) => {
     const status = error.response?.status;
+    const fallback =
+      error.config?.responseType === 'blob'
+        ? 'Could not load the file. Please try again.'
+        : 'Something went wrong. Please try again.';
     const message = error.response
-      ? (error.response.data?.message ?? 'Something went wrong. Please try again.')
+      ? (error.response.data?.message ?? fallback)
       : 'Cannot reach the server. Check your internet connection.';
 
     // A 401 on a request that carried a token means the session ended.

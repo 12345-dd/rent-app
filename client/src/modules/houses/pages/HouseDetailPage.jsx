@@ -73,6 +73,7 @@ export function HouseDetailPage() {
           <div className="max-w-md">
             <RoomCard
               room={flatUnit}
+              houseId={house._id}
               showMeter={showMeter}
               onEdit={() => setRoomDialog({ room: flatUnit })}
             />
@@ -167,6 +168,7 @@ function BuildingView({ house, rooms, showMeter, onAddRoom, onEditRoom }) {
                   <RoomCard
                     key={room._id}
                     room={room}
+                    houseId={house._id}
                     showMeter={showMeter}
                     onEdit={() => onEditRoom(room)}
                   />
@@ -243,7 +245,7 @@ function HouseHeader({ house, flatUnit, onEdit, onDelete }) {
               value={ROOM_STATUS[flatUnit.status].label}
               dot={ROOM_STATUS[flatUnit.status].dot}
             />
-            <Stat label="Rent" value={formatRupees(flatUnit.defaultRent)} />
+            <Stat label="Rent" value={formatRupees(flatUnit.currentTenancy?.rent ?? flatUnit.defaultRent)} />
             <Stat
               label="Deposit"
               value={flatUnit.defaultDeposit ? formatRupees(flatUnit.defaultDeposit) : '—'}

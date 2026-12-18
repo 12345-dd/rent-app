@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { LoginPage, ProtectedRoute } from '../modules/auth';
 import { DashboardPage } from '../modules/dashboard';
 import { HouseDetailPage, HousesPage } from '../modules/houses';
+import { MoveInPage, TenancyDetailPage, TenantsPage } from '../modules/tenancies';
 import { AppLayout } from './layout/AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -16,6 +17,9 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="houses" element={<HousesPage />} />
           <Route path="houses/:houseId" element={<HouseDetailPage />} />
+          <Route path="houses/:houseId/rooms/:roomId/move-in" element={<MoveInPage />} />
+          <Route path="tenants" element={<TenantsPage />} />
+          <Route path="tenants/:tenancyId" element={<TenancyDetailPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

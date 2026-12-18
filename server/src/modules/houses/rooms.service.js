@@ -14,12 +14,47 @@ async function saveRoom(room) {
   }
 }
 
-/** Rooms of one house, by floor, then by name naturally ("Room 2" before "Room 10"). */
+/**
+ * Rooms of one house, by floor, then by name naturally ("Room 2" before "Room 10").
+ * An occupied room includes who lives there (currentTenancy + its tenant), so
+ * the rooms grid can show it without one request per room.
+ */
 export async function listRoomsByHouse(houseId) {
   await findHouseOrThrow(houseId);
   return Room.find({ house: houseId })
     .collation({ locale: 'en', numericOrdering: true })
-    .sort({ floor: 1, name: 1 });
+    .sort({ floor: 1, name: 1 })
+    .populate({
+      path: 'currentTenancy',
+      select: 'tenant rent startDate status isExisting',
+      populate: { path: 'tenant', select: 'name phone members' },
+    });
+}
+
+/** A room and its house, for the move-in checks. Throws 404 if either is missing. */
+export async function getRoomWithHouse(roomId) {
+  const room = await Room.findById(roomId).populate('house');
+  if (!room || !room.house) throw AppError.notFound('Room not found');
+  return { room, house: room.house };
+}
+
+/**
+ * Marks a vacant room as occupied by `tenancyId`.
+ *
+ * The filter `{ status: 'vacant', currentTenancy: null }` and the update are
+ * one atomic database operation. If two people press "Move in" on the same
+ * room at the same moment, only one update matches; the other gets a 409
+ * instead of two families being put in one room.
+ */
+export async function claimVacantRoom(roomId, tenancyId, session) {
+  const result = await Room.updateOne(
+    { _id: roomId, status: 'vacant', currentTenancy: null },
+    { $set: { status: 'occupied', currentTenancy: tenancyId } },
+    { session },
+  );
+  if (result.matchedCount === 0) {
+    throw AppError.conflict('This room already has a tenant. Refresh the page and try again.');
+  }
 }
 
 export async function createRoom(data) {

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authRouter, requireAuth } from './modules/auth/index.js';
 import { housesRouter, roomsRouter } from './modules/houses/index.js';
+import { tenanciesRouter, tenantsRouter } from './modules/tenancies/index.js';
 
 /**
  * Every module's routes are mounted here, under /api.
@@ -17,5 +18,7 @@ router.use(requireAuth);
 
 router.use('/houses', housesRouter);
 router.use('/rooms', roomsRouter);
+router.use('/tenancies', tenanciesRouter);
+router.use('/tenants', tenantsRouter);
 
 export default router;

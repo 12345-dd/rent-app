@@ -30,7 +30,9 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="flex-1 overflow-x-hidden overflow-y-auto">
+        {/* `relative` keeps visually-hidden inputs (absolutely positioned) inside this scroll area;
+            without it they are placed relative to the whole page and make the page itself scroll. */}
+        <main className="relative flex-1 overflow-x-hidden overflow-y-auto">
           {/* extra bottom space on small screens so the bottom bar never covers content */}
           <div className="w-full px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:py-8">
             <Outlet />

@@ -17,6 +17,8 @@ const envSchema = z.object({
   // The one password everyone in the family uses to log in.
   APP_PASSWORD: z.string().min(5, 'APP_PASSWORD must be at least 5 characters long'),
   CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
+  // Private folder for ID proof photos, relative to the server folder. Never served publicly.
+  UPLOAD_DIR: z.string().min(1).default('uploads'),
 });
 
 const parsed = envSchema.safeParse(process.env);

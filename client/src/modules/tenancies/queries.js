@@ -1,0 +1,61 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as tenanciesApi from './api';
+
+export const tenancyKeys = {
+  all: ['tenancies'],
+  list: (status) => ['tenancies', 'list', status],
+  detail: (id) => ['tenancies', id],
+  idProof: (tenantId, uploadedAt) => ['tenants', tenantId, 'id-proof', uploadedAt],
+};
+
+/** Everyone living in the houses now (active + on notice). */
+export function useTenancies(status = 'active,notice') {
+  return useQuery({ queryKey: tenancyKeys.list(status), queryFn: () => tenanciesApi.getTenancies(status) });
+}
+
+export function useTenancy(id) {
+  return useQuery({ queryKey: tenancyKeys.detail(id), queryFn: () => tenanciesApi.getTenancy(id) });
+}
+
+/**
+ * Move-in changes a room's status, so the houses screens are refreshed too
+ * (their query keys start with 'houses').
+ */
+export function useMoveIn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: tenanciesApi.moveIn,
+    onSuccess: (tenancy) => {
+      queryClient.setQueryData(tenancyKeys.detail(tenancy._id), tenancy);
+      queryClient.invalidateQueries({ queryKey: ['houses'] });
+      queryClient.invalidateQueries({ queryKey: tenancyKeys.all });
+    },
+  });
+}
+
+export function useUpdateTenant(tenantId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => tenanciesApi.updateTenant(tenantId, payload),
+    // The name and phone also appear on the rooms grid and the tenants list.
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: tenancyKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['houses'] });
+    },
+  });
+}
+
+/**
+ * The ID photo as a Blob. `uploadedAt` is part of the key, so a replaced photo
+ * is fetched again. Not kept in memory after the viewer closes (gcTime 0):
+ * it's private data.
+ */
+export function useIdProofFile(tenantId, uploadedAt, enabled) {
+  return useQuery({
+    queryKey: tenancyKeys.idProof(tenantId, uploadedAt),
+    queryFn: () => tenanciesApi.getIdProof(tenantId),
+    enabled,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+}

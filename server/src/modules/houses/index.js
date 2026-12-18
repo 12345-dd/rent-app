@@ -1,7 +1,9 @@
 /**
  * Public API of the houses module (houses + rooms).
- * Other modules import only from this file. In Step 3 the tenancies module
- * will use functions exported here to mark a room occupied, instead of
- * touching the Room model directly.
+ * Other modules import only from this file, never from files inside it, so
+ * the tenancies module claims a room through claimVacantRoom() instead of
+ * changing the Room model directly.
  */
 export { housesRouter, roomsRouter } from './houses.routes.js';
+export { registerHouseDeleteGuard } from './houses.service.js';
+export { claimVacantRoom, getRoomWithHouse } from './rooms.service.js';

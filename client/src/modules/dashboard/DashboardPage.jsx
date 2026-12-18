@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, CalendarDays, ReceiptIndianRupee, Sparkles, Wallet } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, ReceiptIndianRupee, Sparkles, UsersRound, Wallet } from 'lucide-react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth';
 import { formatLongDate, greeting } from '../../shared/utils/date';
@@ -10,6 +10,13 @@ const SECTIONS = [
     text: 'Add houses and see which rooms are occupied.',
     to: '/houses',
     tone: 'from-sky-400 to-brand-600 shadow-brand-600/30',
+  },
+  {
+    icon: UsersRound,
+    title: 'Tenants',
+    text: 'Move a family in and keep their details.',
+    to: '/tenants',
+    tone: 'from-emerald-400 to-teal-600 shadow-teal-600/30',
   },
   {
     icon: ReceiptIndianRupee,
@@ -65,7 +72,7 @@ export function DashboardPage() {
           <Sparkles size={16} className="text-amber-500" aria-hidden="true" />
           Get started
         </h2>
-        <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
           {SECTIONS.map(({ icon: Icon, title, text, tone, to }) => {
             const content = (
               <>

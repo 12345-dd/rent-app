@@ -1,0 +1,11 @@
+/**
+ * Public API of the tenancies module (tenants, move-in; later notice and move-out).
+ * Other modules and the app import only from this file.
+ */
+import { registerHouseDeleteGuard } from '../houses/index.js';
+import { assertNoTenancyHistory } from './tenancies.service.js';
+
+// A house whose rooms ever had a tenant can't be deleted (see houses.service).
+registerHouseDeleteGuard(assertNoTenancyHistory);
+
+export { tenanciesRouter, tenantsRouter } from './tenancies.routes.js';

@@ -9,7 +9,7 @@ import { paiseToInput } from '../../../shared/utils/money';
 import { ELECTRICITY_OPTIONS, PROPERTY_LABEL, PROPERTY_OPTIONS } from '../constants';
 import { useSaveHouse } from '../queries';
 import { houseFormSchema, toHousePayload } from '../schemas';
-import { OptionCards } from './OptionCards';
+import { OptionCards } from '../../../shared/ui/OptionCards';
 
 // A flat is one unit, so splitting a main bill between rooms doesn't apply.
 const FLAT_ELECTRICITY = ELECTRICITY_OPTIONS.filter((o) => o.value !== 'shared').map((o) =>

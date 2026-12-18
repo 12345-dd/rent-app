@@ -1,0 +1,196 @@
+import mongoose from 'mongoose';
+import { AppError } from '../../shared/errors/AppError.js';
+import { runInTransaction } from '../../shared/db/transaction.js';
+import { detectFileType } from '../../shared/http/upload.js';
+import { deleteFile, openFile, saveFile } from '../../shared/storage/privateFiles.js';
+import { isoToDate } from '../../shared/utils/date.js';
+import { claimVacantRoom, getRoomWithHouse } from '../houses/index.js';
+import { Tenancy } from './tenancy.model.js';
+import { Tenant } from './tenant.model.js';
+
+const ID_PROOF_FOLDER = 'id-proofs';
+
+/** Saves an uploaded ID photo to private storage; returns what the Tenant stores. */
+async function storeIdFile(file) {
+  if (!file) return null;
+  const { extension, mimeType } = detectFileType(file.buffer);
+  const key = await saveFile(ID_PROOF_FOLDER, file.buffer, extension);
+  return { key, mimeType, size: file.size, uploadedAt: new Date() };
+}
+
+/** What the API returns for one tenancy: tenant, room, house and names of who did what. */
+function findTenancyDetail(filter) {
+  return Tenancy.findOne(filter)
+    .populate('tenant')
+    .populate({ path: 'room', select: 'name floor meterNumber' })
+    .populate({ path: 'house', select: 'name type electricityType ratePerUnit' })
+    .populate({ path: 'deposit.receivedBy', select: 'name' })
+    .populate({ path: 'createdBy', select: 'name' });
+}
+
+export async function getTenancy(id) {
+  const tenancy = await findTenancyDetail({ _id: id });
+  if (!tenancy) throw AppError.notFound('Tenancy not found');
+  return tenancy;
+}
+
+/**
+ * Move-in: creates the Tenant and the Tenancy and marks the room occupied.
+ *
+ * All three writes run in ONE transaction. Without it, a failure halfway
+ * (say the room was just taken by someone else) could leave a tenancy that
+ * points at a room which isn't marked occupied, or the other way round.
+ * With it, either everything is saved or nothing is.
+ */
+export async function moveIn(input, file, user) {
+  const { room, house } = await getRoomWithHouse(input.room);
+  if (room.status !== 'vacant') {
+    throw AppError.conflict(`${room.name} already has a tenant`);
+  }
+
+  // A starting reading only makes sense if the room has its own meter.
+  const hasSubmeter = house.electricityType === 'submeter';
+  if (hasSubmeter && input.startMeterReading === null) {
+    throw AppError.badRequest('Enter the starting meter reading');
+  }
+
+  const deposit = input.isExisting
+    ? {
+        amount: input.deposit.amount,
+        mode: input.deposit.mode,
+        receivedOn: input.deposit.receivedOn && isoToDate(input.deposit.receivedOn),
+        receivedBy: null,
+        receivedBeforeApp: true,
+      }
+    : {
+        amount: input.deposit.amount,
+        // With no deposit there is no payment to describe.
+        mode: input.deposit.amount > 0 ? input.deposit.mode : null,
+        receivedOn: input.deposit.amount > 0 ? isoToDate(input.deposit.receivedOn) : null,
+        receivedBy: input.deposit.amount > 0 ? user.id : null,
+        receivedBeforeApp: false,
+      };
+
+  // The file is saved first (the database can't roll back a file), and
+  // deleted again below if the database part fails.
+  const idFile = await storeIdFile(file);
+
+  // Creating the id up front lets the room point at the tenancy in the same transaction.
+  const tenancyId = new mongoose.Types.ObjectId();
+
+  try {
+    await runInTransaction(async (session) => {
+      // Claim the room first: if it was taken a moment ago, we stop before creating anything.
+      await claimVacantRoom(room._id, tenancyId, session);
+
+      const [tenant] = await Tenant.create(
+        [{ ...input.tenant, idProof: { ...input.tenant.idProof, file: idFile }, createdBy: user.id }],
+        { session },
+      );
+
+      await Tenancy.create(
+        [
+          {
+            _id: tenancyId,
+            room: room._id,
+            house: house._id,
+            tenant: tenant._id,
+            isExisting: input.isExisting,
+            originalMoveInDate: input.isExisting && input.originalMoveInDate ? isoToDate(input.originalMoveInDate) : null,
+            startDate: isoToDate(input.startDate),
+            rent: input.rent,
+            dueDay: input.dueDay,
+            noticePeriodDays: input.noticePeriodDays,
+            startMeterReading: hasSubmeter ? input.startMeterReading : null,
+            openingBalance: input.isExisting ? input.openingBalance : 0,
+            deposit,
+            createdBy: user.id,
+          },
+        ],
+        { session },
+      );
+    });
+  } catch (err) {
+    await deleteFile(idFile?.key);
+    throw err;
+  }
+
+  return getTenancy(tenancyId);
+}
+
+/**
+ * Tenancies with the given statuses, sorted by house, then floor, then room
+ * name ("Room 2" before "Room 10").
+ */
+export async function listTenancies({ status }) {
+  const tenancies = await Tenancy.find({ status: { $in: status } })
+    .populate({ path: 'tenant', select: 'name phone members' })
+    .populate({ path: 'room', select: 'name floor' })
+    .populate({ path: 'house', select: 'name type' });
+
+  const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  return tenancies.sort(
+    (a, b) =>
+      collator.compare(a.house?.name ?? '', b.house?.name ?? '') ||
+      (a.room?.floor ?? 0) - (b.room?.floor ?? 0) ||
+      collator.compare(a.room?.name ?? '', b.room?.name ?? ''),
+  );
+}
+
+/**
+ * Updates a family's details (e.g. an existing tenant's details filled in
+ * later) and/or replaces the ID photo. The old photo is deleted only after
+ * the new one is saved, so a failure never leaves the tenant without one.
+ */
+export async function updateTenant(id, changes, file) {
+  const tenant = await Tenant.findById(id);
+  if (!tenant) throw AppError.notFound('Tenant not found');
+  if (Object.keys(changes).length === 0 && !file) {
+    throw AppError.badRequest('Nothing to update');
+  }
+
+  const oldFileKey = file ? tenant.idProof?.file?.key : null;
+  const newFile = await storeIdFile(file);
+
+  const { idProof, ...rest } = changes;
+  tenant.set(rest);
+  if (idProof) {
+    tenant.idProof.type = idProof.type;
+    tenant.idProof.last4 = idProof.last4;
+  }
+  if (newFile) tenant.idProof.file = newFile;
+
+  try {
+    await tenant.save();
+  } catch (err) {
+    await deleteFile(newFile?.key);
+    throw err;
+  }
+  await deleteFile(oldFileKey);
+  return tenant;
+}
+
+/** The ID photo of a tenant, for streaming to a logged-in user. */
+export async function getIdProofFile(tenantId) {
+  const tenant = await Tenant.findById(tenantId).select('idProof.file');
+  const file = tenant?.idProof?.file;
+  if (!file) throw AppError.notFound('No ID proof photo uploaded');
+
+  const opened = await openFile(file.key);
+  if (!opened) throw AppError.notFound('The ID proof file is missing');
+  return { ...opened, mimeType: file.mimeType };
+}
+
+/**
+ * Used by the houses module before a house is deleted: a room that ever had a
+ * tenant keeps their records (and later their bills and payments), so the
+ * house can't be deleted.
+ */
+export async function assertNoTenancyHistory(roomIds) {
+  const count = await Tenancy.countDocuments({ room: { $in: roomIds } });
+  if (count > 0) {
+    throw AppError.conflict(
+      "This house has tenant records (current or past), so it can't be deleted. Their history must be kept.",
+    );
+  }
+}

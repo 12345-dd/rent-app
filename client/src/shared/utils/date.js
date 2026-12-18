@@ -12,3 +12,22 @@ export function greeting(now = dayjs()) {
 export function formatLongDate(date = dayjs()) {
   return dayjs(date).format('dddd, D MMMM YYYY');
 }
+
+/** Today on this device, as "2026-12-18" (the format of <input type="date">). */
+export function todayISO() {
+  return dayjs().format('YYYY-MM-DD');
+}
+
+/** "2026-12-18" + 30 -> "2027-01-17". */
+export function addDaysISO(iso, days) {
+  return dayjs(iso).add(days, 'day').format('YYYY-MM-DD');
+}
+
+/**
+ * A calendar day from the API ("2026-12-18T00:00:00.000Z") -> "18 Dec 2026".
+ * Only the date part is used, so the day never shifts with the time zone.
+ */
+export function formatDay(value, format = 'D MMM YYYY') {
+  if (!value) return '—';
+  return dayjs(String(value).slice(0, 10)).format(format);
+}
