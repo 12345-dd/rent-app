@@ -11,7 +11,7 @@ import { ROOM_STATUS } from '../constants';
  * The middle panel answers "who lives here": the family (tap to open their
  * page), or a "Move in" button when the room is free.
  */
-export function RoomCard({ room, houseId, showMeter, onEdit }) {
+export function RoomCard({ room, houseId, showMeter, showOwnMeter, onEdit }) {
   const status = ROOM_STATUS[room.status];
   const tenancy = room.currentTenancy;
   const tenant = tenancy?.tenant;
@@ -83,6 +83,12 @@ export function RoomCard({ room, houseId, showMeter, onEdit }) {
             <ShieldCheck size={12} className="text-slate-400" aria-hidden="true" />
             Deposit {room.defaultDeposit ? formatRupees(room.defaultDeposit) : '—'}
           </span>
+          {showOwnMeter && room.ownMeter && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 ring-1 ring-slate-200">
+              <Gauge size={12} className="text-slate-400" aria-hidden="true" />
+              Own meter
+            </span>
+          )}
           {showMeter && (
             <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 ring-1 ring-slate-200">
               <Gauge size={12} className="text-slate-400" aria-hidden="true" />

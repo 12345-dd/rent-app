@@ -47,6 +47,8 @@ export function HouseDetailPage() {
 
   const isFlat = house.type === 'flat';
   const showMeter = house.electricityType === 'submeter';
+  // Shared-meter houses: mark rooms that have their own separate meter.
+  const showOwnMeter = house.electricityType === 'shared';
   // A flat has exactly one unit (created with it).
   const flatUnit = isFlat ? rooms[0] : undefined;
 
@@ -75,6 +77,7 @@ export function HouseDetailPage() {
               room={flatUnit}
               houseId={house._id}
               showMeter={showMeter}
+              showOwnMeter={showOwnMeter}
               onEdit={() => setRoomDialog({ room: flatUnit })}
             />
           </div>
@@ -86,6 +89,7 @@ export function HouseDetailPage() {
           house={house}
           rooms={rooms}
           showMeter={showMeter}
+              showOwnMeter={showOwnMeter}
           onAddRoom={(floor) => setRoomDialog(floor === undefined ? {} : { floor })}
           onEditRoom={(room) => setRoomDialog({ room })}
         />
@@ -113,7 +117,7 @@ export function HouseDetailPage() {
 }
 
 /** Row house: one band per floor, top floor first, like the building from outside. */
-function BuildingView({ house, rooms, showMeter, onAddRoom, onEditRoom }) {
+function BuildingView({ house, rooms, showMeter, showOwnMeter, onAddRoom, onEditRoom }) {
   const floors = groupByFloor(rooms).reverse();
 
   return (
@@ -170,6 +174,7 @@ function BuildingView({ house, rooms, showMeter, onAddRoom, onEditRoom }) {
                     room={room}
                     houseId={house._id}
                     showMeter={showMeter}
+              showOwnMeter={showOwnMeter}
                     onEdit={() => onEditRoom(room)}
                   />
                 ))}

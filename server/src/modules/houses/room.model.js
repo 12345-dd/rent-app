@@ -36,6 +36,10 @@ const roomSchema = new mongoose.Schema(
     defaultRent: { type: Number, required: true, min: 0, validate: wholePaise },
     defaultDeposit: { type: Number, min: 0, default: 0, validate: wholePaise },
     meterNumber: { type: String, trim: true, default: '' },
+    // Houses with one shared meter only: this room has its own separate meter
+    // (often the ground floor). Its whole bill goes on this family's bill, and
+    // the room is left out when the main meter's bill is split.
+    ownMeter: { type: Boolean, default: false },
     status: { type: String, enum: ROOM_STATUSES, default: 'vacant' },
     currentTenancy: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenancy', default: null },
   },

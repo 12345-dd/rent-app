@@ -62,6 +62,7 @@ const roomFields = {
   defaultRent: paise('Rent').min(100, 'Rent must be at least ₹1'),
   defaultDeposit: paise('Deposit'),
   meterNumber: optionalText('Meter number', { max: 30 }),
+  ownMeter: z.boolean({ error: 'Own meter must be yes or no' }),
 };
 
 export const createRoomSchema = z.object({
@@ -70,6 +71,7 @@ export const createRoomSchema = z.object({
   floor: roomFields.floor.default(0),
   defaultDeposit: roomFields.defaultDeposit.default(0),
   meterNumber: roomFields.meterNumber.default(''),
+  ownMeter: roomFields.ownMeter.default(false),
 });
 
 // `house`, `status` and `currentTenancy` are left out on purpose: unknown

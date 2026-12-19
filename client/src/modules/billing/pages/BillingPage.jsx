@@ -203,6 +203,9 @@ function BillingForm({ sheet, month, onGenerated }) {
   const { house, billable } = sheet;
   const hasSubmeter = house.electricityType === 'submeter';
   const hasShared = house.electricityType === 'shared';
+  // In a shared-meter house, rooms with their own meter are left out of the main bill's split.
+  const onMainMeter = hasShared ? billable.filter((row) => !row.room.ownMeter) : [];
+  const hasMainMeter = onMainMeter.length > 0;
   const preview = usePreviewBills();
   const generate = useGenerateBills();
   const [previewData, setPreviewData] = useState(null);
@@ -216,7 +219,7 @@ function BillingForm({ sheet, month, onGenerated }) {
     getFieldState,
     formState: { errors, isSubmitted },
   } = useForm({
-    resolver: zodResolver(billingFormSchema({ hasSubmeter, hasShared })),
+    resolver: zodResolver(billingFormSchema({ hasSubmeter, hasShared, hasMainMeter })),
     defaultValues: billingDefaults(billable),
   });
 
@@ -232,7 +235,7 @@ function BillingForm({ sheet, month, onGenerated }) {
     [subscribe, getFieldState, trigger],
   );
 
-  const payloadFrom = (data) => toBillingPayload(data, { house: house._id, month, hasSubmeter, hasShared });
+  const payloadFrom = (data) => toBillingPayload(data, { house: house._id, month, hasSubmeter, hasShared, hasMainMeter });
 
   function onPreview(data) {
     preview.mutate(payloadFrom(data), {
@@ -265,7 +268,12 @@ function BillingForm({ sheet, month, onGenerated }) {
           </h2>
           <p className="text-sm text-slate-500">
             {hasSubmeter && `Read each room's meter and type the number. ${formatRupees(house.ratePerUnit)} per unit.`}
-            {hasShared && 'Type the main electricity bill and choose how to split it.'}
+            {hasShared &&
+              (onMainMeter.length === billable.length
+                ? 'Type the main electricity bill and choose how to split it.'
+                : hasMainMeter
+                  ? "Type each own meter's bill below, then the main meter's bill and how to split it."
+                  : "Type each room's own meter bill.")}
             {house.electricityType === 'none' && 'Electricity is included in rent, so only rent and any extra charges are billed.'}
           </p>
 
@@ -277,6 +285,7 @@ function BillingForm({ sheet, month, onGenerated }) {
                 index={index}
                 isFlat={house.type === 'flat'}
                 hasSubmeter={hasSubmeter}
+                ownMeter={hasShared && row.room.ownMeter}
                 ratePerUnit={house.ratePerUnit}
                 control={control}
                 register={register}
@@ -286,9 +295,9 @@ function BillingForm({ sheet, month, onGenerated }) {
           </ul>
         </div>
 
-        {hasShared && (
+        {hasMainMeter && (
           <div className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-6">
-            <h2 className="text-lg font-extrabold text-navy-900">Shared electricity</h2>
+            <h2 className="text-lg font-extrabold text-navy-900">Main meter</h2>
             <TextField
               label="Main electricity bill"
               icon={IndianRupee}
@@ -300,8 +309,9 @@ function BillingForm({ sheet, month, onGenerated }) {
             />
             <OptionCards legend="Split it" options={SPLIT_OPTIONS} columns={2} {...register('splitBy')} />
             <p className="text-xs text-slate-500">
-              Split between the {billable.length} {billable.length === 1 ? 'family' : 'families'} billed now. By people, the head of the
-              family counts as one person.
+              Split between the {onMainMeter.length} {onMainMeter.length === 1 ? 'family' : 'families'} on the main meter
+              {onMainMeter.length < billable.length && ` (${onMainMeter.map((row) => row.room.name).join(', ')})`}. By people,
+              the head of the family counts as one person.
             </p>
           </div>
         )}
@@ -376,7 +386,7 @@ function BillingForm({ sheet, month, onGenerated }) {
 }
 
 /** One family being billed: who, rent, the reading (submeter) and charges just for them. */
-function RoomRow({ row, index, isFlat, hasSubmeter, ratePerUnit, control, register, errors }) {
+function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, control, register, errors }) {
   const reading = useWatch({ control, name: `rows.${index}.reading` });
   const rowErrors = errors.rows?.[index] ?? {};
 
@@ -431,6 +441,19 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ratePerUnit, control, regist
             )}
           </div>
         </div>
+      )}
+
+      {ownMeter && (
+        <TextField
+          label="Own meter bill"
+          icon={IndianRupee}
+          inputMode="decimal"
+          placeholder="e.g. 850"
+          hint="This room's own electricity bill, charged in full to this family."
+          className="mt-3 sm:max-w-xs"
+          error={rowErrors.ownBill?.message}
+          {...register(`rows.${index}.ownBill`)}
+        />
       )}
 
       <div className="mt-3">

@@ -34,7 +34,7 @@ async function previousReading(tenancy, month) {
 function summarise(tenancy) {
   return {
     tenancy: tenancy._id,
-    room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor },
+    room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor, ownMeter: Boolean(tenancy.room.ownMeter) },
     tenant: { _id: tenancy.tenant._id, name: tenancy.tenant.name },
     people: tenancy.tenant.members.length + 1, // the head of the family counts too
     rent: tenancy.rent,
@@ -142,7 +142,7 @@ async function buildBills(input) {
   }
 
   const known = new Set(billable.map((row) => String(row.tenancy)));
-  const mentioned = [...input.readings, ...input.roomExtras].map((x) => x.tenancy);
+  const mentioned = [...input.readings, ...input.roomExtras, ...input.ownMeterBills].map((x) => x.tenancy);
   if (mentioned.some((id) => !known.has(String(id)))) {
     throw AppError.conflict('The list of rooms has changed. Refresh the page and try again.');
   }
@@ -161,11 +161,23 @@ async function buildBills(input) {
       return submeterLine({ previous: row.previousReading, current: entry.reading, ratePerUnit: house.ratePerUnit });
     });
   } else if (house.electricityType === 'shared') {
-    if (!input.shared) throw AppError.badRequest('Enter the main electricity bill and how to split it');
-    electricity = sharedLines({
-      total: input.shared.amount,
-      splitBy: input.shared.splitBy,
-      people: billable.map((row) => row.people),
+    // Rooms with their own meter pay that meter's bill in full; the main
+    // meter's bill is split only between the other rooms.
+    const onMain = billable.filter((row) => !row.room.ownMeter);
+    let mainLines = [];
+    if (onMain.length > 0) {
+      if (!input.shared) throw AppError.badRequest('Enter the main electricity bill and how to split it');
+      mainLines = sharedLines({
+        total: input.shared.amount,
+        splitBy: input.shared.splitBy,
+        people: onMain.map((row) => row.people),
+      });
+    }
+    electricity = billable.map((row) => {
+      if (!row.room.ownMeter) return mainLines[onMain.indexOf(row)];
+      const entry = input.ownMeterBills.find((b) => String(b.tenancy) === String(row.tenancy));
+      if (!entry) throw AppError.badRequest(`Enter the bill of ${row.room.name}'s own meter`);
+      return { type: 'electricity', label: 'Electricity: own meter bill', amount: entry.amount };
     });
   }
 

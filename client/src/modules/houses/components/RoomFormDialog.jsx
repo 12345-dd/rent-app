@@ -1,15 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { DoorOpen, Gauge, IndianRupee, Layers, ShieldCheck } from 'lucide-react';
+import { DoorOpen, Gauge, IndianRupee, Layers, PlugZap, ShieldCheck } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { Modal } from '../../../shared/ui/Modal';
+import { OptionCards } from '../../../shared/ui/OptionCards';
 import { SelectField } from '../../../shared/ui/SelectField';
 import { TextField } from '../../../shared/ui/TextField';
 import { paiseToInput } from '../../../shared/utils/money';
 import { FLOOR_OPTIONS } from '../constants';
 import { useSaveRoom } from '../queries';
 import { roomFormSchema } from '../schemas';
+
+// Shared-meter houses: is this room on the main meter, or does it have its own?
+const METER_OPTIONS = [
+  { value: 'main', label: 'Main meter', description: 'Shares the main bill with the other rooms', icon: Gauge },
+  { value: 'own', label: 'Own meter', description: 'Pays its own meter’s bill in full', icon: PlugZap },
+];
 
 /** Add a room to `house` (no `room`) or edit one. */
 export function RoomFormDialog({ open, onClose, house, room, suggestedName, suggestedFloor = 0 }) {
@@ -47,6 +54,7 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
       defaultRent: room ? paiseToInput(room.defaultRent) : '',
       defaultDeposit: room?.defaultDeposit ? paiseToInput(room.defaultDeposit) : '',
       meterNumber: room?.meterNumber ?? '',
+      ownMeter: room?.ownMeter ? 'own' : 'main',
     },
   });
 
@@ -104,6 +112,16 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
           icon={Gauge}
           error={errors.meterNumber?.message}
           {...register('meterNumber')}
+        />
+      )}
+
+      {house.electricityType === 'shared' && !isFlat && (
+        <OptionCards
+          legend="Electricity"
+          options={METER_OPTIONS}
+          columns={2}
+          error={errors.ownMeter?.message}
+          {...register('ownMeter')}
         />
       )}
 

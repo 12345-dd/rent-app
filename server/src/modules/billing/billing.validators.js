@@ -53,6 +53,12 @@ export const billingRequestSchema = z.object({
     })
     .nullable()
     .default(null),
+  // Shared-electricity houses: rooms with their own separate meter. That
+  // meter's whole bill goes on the family's bill.
+  ownMeterBills: z
+    .array(z.object({ tenancy: objectId, amount: paise('Own meter bill') }))
+    .max(100)
+    .default([]),
   // Added to every bill in this batch, e.g. cleaning ₹100.
   extras: z.array(extraLine).max(10, 'At most 10 extra charges').default([]),
   // Added to one tenancy's bill only.

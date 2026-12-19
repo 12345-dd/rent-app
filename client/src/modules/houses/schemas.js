@@ -62,4 +62,6 @@ export const roomFormSchema = z.object({
   defaultRent: rupeesField('rent', { min: 100 }),
   defaultDeposit: rupeesField('deposit', { required: false }),
   meterNumber: z.string().trim().max(30, 'Meter number is too long'),
+  // Radio cards give 'main' or 'own'; the API wants true/false.
+  ownMeter: z.enum(['main', 'own']).transform((v) => v === 'own'),
 });

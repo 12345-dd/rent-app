@@ -22,7 +22,7 @@ async function storeIdFile(file) {
 function findTenancyDetail(filter) {
   return Tenancy.findOne(filter)
     .populate('tenant')
-    .populate({ path: 'room', select: 'name floor meterNumber' })
+    .populate({ path: 'room', select: 'name floor meterNumber ownMeter' })
     .populate({ path: 'house', select: 'name type electricityType ratePerUnit' })
     .populate({ path: 'deposit.receivedBy', select: 'name' })
     .populate({ path: 'createdBy', select: 'name' })
@@ -203,7 +203,7 @@ export async function assertNoTenancyHistory(roomIds) {
 export function listOpenTenanciesInHouse(houseId) {
   return Tenancy.find({ house: houseId, status: { $in: ['active', 'notice'] } })
     .populate({ path: 'tenant', select: 'name members' })
-    .populate({ path: 'room', select: 'name floor' });
+    .populate({ path: 'room', select: 'name floor ownMeter' });
 }
 
 /** Every current tenancy (active or on notice) in all houses. Used by billing. */

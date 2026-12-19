@@ -105,11 +105,15 @@ function MoveOutForm({ tenancy }) {
             )}
             {isShared && (
               <TextField
-                label="Their share of the electricity (optional)"
+                label={room.ownMeter ? 'Their own meter’s last bill (optional)' : 'Their share of the electricity (optional)'}
                 icon={IndianRupee}
                 inputMode="decimal"
                 placeholder="e.g. 450"
-                hint="The house has one meter: enter their part since the last bill."
+                hint={
+                  room.ownMeter
+                    ? 'Electricity on their own meter since the last bill.'
+                    : 'The house has one main meter: enter their part since the last bill.'
+                }
                 error={errors.electricityAmount?.message}
                 {...register('electricityAmount')}
               />
