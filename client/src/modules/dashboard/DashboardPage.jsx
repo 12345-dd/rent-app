@@ -2,6 +2,7 @@ import { ArrowRight, Building2, CalendarDays, ReceiptIndianRupee, Sparkles, User
 import { Link } from 'react-router';
 import { useAuth } from '../auth';
 import { MissingBillsAlert } from '../billing';
+import { RentStatusList } from '../payments';
 import { formatLongDate, greeting } from '../../shared/utils/date';
 
 const SECTIONS = [
@@ -30,6 +31,7 @@ const SECTIONS = [
     icon: Wallet,
     title: 'Payments',
     text: 'Record cash or UPI and track dues.',
+    to: '/payments',
     tone: 'from-violet-500 to-fuchsia-500 shadow-violet-600/30',
   },
 ];
@@ -70,6 +72,8 @@ export function DashboardPage() {
       </div>
 
       <MissingBillsAlert showAllClear />
+
+      <RentStatusList />
 
       <div>
         <h2 className="mb-3 flex items-center gap-2 text-sm font-bold tracking-wide text-slate-500 uppercase">

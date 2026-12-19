@@ -24,7 +24,10 @@ export function useGenerateBills() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: billingApi.generateBills,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: billingKeys.all }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: billingKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['payments'] }); // balances
+    },
   });
 }
 
@@ -53,7 +56,9 @@ export function useDeleteBill() {
     // Refresh the lists, but not the deleted bill itself (it would just come back 404).
     onSuccess: () =>
       queryClient.invalidateQueries({
-        predicate: ({ queryKey }) => queryKey[0] === billingKeys.all[0] && queryKey[2] !== 'bill',
+        // balances (payments) and billing lists, but not the deleted bill itself
+        predicate: ({ queryKey }) =>
+          queryKey[0] === 'payments' || (queryKey[0] === billingKeys.all[0] && queryKey[2] !== 'bill'),
       }),
   });
 }

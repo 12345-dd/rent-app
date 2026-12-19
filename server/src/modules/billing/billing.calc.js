@@ -179,3 +179,15 @@ export function missingBillMonths({ startISO, dueDay, lastBilledMonth, today }) 
     month = addMonths(month, 1);
   }
 }
+
+/**
+ * A family's next bill: the month after their last bill (or their first
+ * month), the rent month it covers, when it can be made and when it is due.
+ * e.g. joined 6 Nov, last bill November -> December: 6 Dec – 5 Jan, make it
+ * from 6 Jan, due 6 Jan.
+ */
+export function nextBill({ startISO, dueDay, lastBilledMonth }) {
+  const month = lastBilledMonth ? addMonths(lastBilledMonth, 1) : firstBillableMonth({ startISO });
+  const { from, to, next } = billingPeriod({ startISO, month });
+  return { month, from, to, canMakeFrom: next, dueDate: dueDateISO(month, dueDay, startISO) };
+}

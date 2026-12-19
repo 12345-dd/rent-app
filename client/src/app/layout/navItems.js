@@ -1,4 +1,4 @@
-import { Building2, LayoutDashboard, ReceiptIndianRupee, Users } from 'lucide-react';
+import { Building2, LayoutDashboard, ReceiptIndianRupee, Users, Wallet } from 'lucide-react';
 
 /**
  * The app's main sections, grouped as they appear in the sidebar.
@@ -16,6 +16,7 @@ export const NAV_SECTIONS = [
       { label: 'Houses & rooms', short: 'Houses', title: 'Houses', icon: Building2, to: '/houses' },
       { label: 'Tenants', icon: Users, to: '/tenants' },
       { label: 'Billing', icon: ReceiptIndianRupee, to: '/billing' },
+      { label: 'Payments', icon: Wallet, to: '/payments' },
     ],
   },
 ];

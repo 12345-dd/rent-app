@@ -73,6 +73,7 @@ export function useUpdateTenancy(tenancyId) {
       queryClient.invalidateQueries({ queryKey: tenancyKeys.all });
       queryClient.invalidateQueries({ queryKey: ['houses'] });
       queryClient.invalidateQueries({ queryKey: ['billing'] });
+      queryClient.invalidateQueries({ queryKey: ['payments'] }); // old dues change the balance
     },
   });
 }

@@ -11,3 +11,6 @@ registerHouseDeleteGuard(assertNoTenancyHistory);
 export { tenanciesRouter, tenantsRouter } from './tenancies.routes.js';
 // Used by billing.
 export { listOpenTenancies, listOpenTenanciesInHouse, registerTenancyStartGuard } from './tenancies.service.js';
+// Used by payments.
+export { getTenancy } from './tenancies.service.js';
+export { PAYMENT_MODES } from './tenancy.model.js';

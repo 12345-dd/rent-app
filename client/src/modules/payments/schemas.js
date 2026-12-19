@@ -1,0 +1,28 @@
+import { z } from 'zod';
+import { todayISO } from '../../shared/utils/date';
+import { paiseToInput } from '../../shared/utils/money';
+import { rupeesField } from '../../shared/validation/money';
+
+// Same rules as server/src/modules/payments/payments.validators.js.
+// (The server also checks the date is not before the family's start date.)
+export const paymentFormSchema = z.object({
+  tenancy: z.string().min(1, 'Choose the family'),
+  amount: rupeesField('amount', { min: 100 }),
+  paidOn: z
+    .string()
+    .refine((d) => d !== '', 'Enter the date')
+    .refine((d) => d <= todayISO(), 'The date cannot be in the future'),
+  mode: z.enum(['cash', 'upi'], { error: 'Choose cash or UPI' }),
+  note: z.string().trim().max(100, 'The note can be at most 100 characters'),
+});
+
+/** Starts with what they owe (if anything), paid today in cash. */
+export function paymentDefaults({ tenancyId = '', owes = 0 } = {}) {
+  return {
+    tenancy: tenancyId,
+    amount: owes > 0 ? paiseToInput(owes) : '',
+    paidOn: todayISO(),
+    mode: 'cash',
+    note: '',
+  };
+}

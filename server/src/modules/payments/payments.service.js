@@ -1,0 +1,231 @@
+import { AppError } from '../../shared/errors/AppError.js';
+import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
+import { formatRupees } from '../../shared/utils/money.js';
+import { listBillsOfTenancies, nextBill } from '../billing/index.js';
+import { getTenancy, listOpenTenancies } from '../tenancies/index.js';
+import { allocatePayments, buildStatement, ledgerBalance, unpaidBills } from './ledger.calc.js';
+import { Payment } from './payment.model.js';
+
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/** Bill documents -> what the ledger maths needs (ISO dates, a label). */
+function toBillRows(bills) {
+  return bills.map((bill) => ({
+    _id: bill._id,
+    month: bill.month,
+    number: bill.number ?? null,
+    total: bill.total,
+    dueDate: dateToISO(bill.dueDate),
+    billDate: todayISO(bill.createdAt), // the day it was made, in India
+    label: `${monthLabel(bill.month)} bill`,
+  }));
+}
+
+function toPaymentRows(payments) {
+  return payments.map((payment) => ({
+    _id: payment._id,
+    amount: payment.amount,
+    paidOn: dateToISO(payment.paidOn),
+    mode: payment.mode,
+    note: payment.note,
+  }));
+}
+
+/**
+ * Everything about one family's rent account, worked out from its bills and
+ * payments: the balance (ledger formula), what is still unpaid and how late,
+ * the last bill and the next one.
+ */
+function account({ tenancy, bills, payments, today }) {
+  const billRows = toBillRows(bills);
+  const paymentRows = toPaymentRows(payments);
+  const openingBalance = tenancy.openingBalance ?? 0;
+  const allocation = allocatePayments({ openingBalance, bills: billRows, payments: paymentRows });
+  const last = allocation.bills.at(-1) ?? null;
+
+  return {
+    balance: ledgerBalance({ openingBalance, bills: billRows, payments: paymentRows }),
+    oldDues: allocation.opening,
+    advance: allocation.advance,
+    unpaid: unpaidBills(allocation.bills, today).map(({ _id, month, number, total, paid, due, dueDate, daysLate }) => ({
+      _id,
+      month,
+      number,
+      total,
+      paid,
+      due,
+      dueDate,
+      daysLate,
+    })),
+    lastBill: last && { _id: last._id, month: last.month, total: last.total, due: last.due, dueDate: last.dueDate },
+    next:
+      tenancy.status === 'closed'
+        ? null
+        : nextBill({ startISO: dateToISO(tenancy.startDate), dueDay: tenancy.dueDay, lastBilledMonth: last?.month ?? null }),
+    totals: {
+      billed: billRows.reduce((s, b) => s + b.total, 0),
+      paid: paymentRows.reduce((s, p) => s + p.amount, 0),
+    },
+    // Used by getLedger and the bill-delete check; not sent as is.
+    allocation,
+    billRows,
+    paymentRows,
+  };
+}
+
+/**
+ * GET /payments/ledger/:tenancyId: one family's rent account and statement
+ * (old dues, every bill and payment, with the balance after each).
+ */
+export async function getLedger(tenancyId, today = todayISO()) {
+  const tenancy = await getTenancy(tenancyId);
+  const [bills, payments] = await Promise.all([
+    listBillsOfTenancies([tenancy._id]),
+    Payment.find({ tenancy: tenancy._id }).populate({ path: 'receivedBy', select: 'name' }).lean(),
+  ]);
+  const { allocation, billRows, paymentRows, ...summary } = account({ tenancy, bills, payments, today });
+
+  // Each bill in the statement also shows how much of it is paid.
+  const paidByBill = new Map(allocation.bills.map((b) => [String(b._id), { paid: b.paid, due: b.due }]));
+  const receivedBy = new Map(payments.map((p) => [String(p._id), p.receivedBy?.name ?? null]));
+  const statement = buildStatement({
+    startISO: dateToISO(tenancy.startDate),
+    openingBalance: tenancy.openingBalance ?? 0,
+    bills: billRows.map((b) => ({ ...b, ...paidByBill.get(String(b._id)) })),
+    payments: paymentRows.map((p) => ({ ...p, receivedBy: receivedBy.get(String(p._id)) })),
+  }).reverse(); // newest first
+
+  return { tenancy: tenancy._id, ...summary, statement };
+}
+
+/**
+ * GET /payments/status: every family living here now, with what they owe,
+ * their unpaid bills (how late) and their next bill. Most overdue first.
+ */
+export async function listRentStatus(today = todayISO()) {
+  const tenancies = await listOpenTenancies();
+  const ids = tenancies.map((t) => t._id);
+  const [bills, payments] = await Promise.all([
+    listBillsOfTenancies(ids),
+    Payment.find({ tenancy: { $in: ids } }).lean(),
+  ]);
+
+  const byTenancy = (items) => {
+    const map = new Map();
+    for (const item of items) {
+      const key = String(item.tenancy);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    }
+    return map;
+  };
+  const billsOf = byTenancy(bills);
+  const paymentsOf = byTenancy(payments);
+
+  const rows = tenancies.map((tenancy) => {
+    const key = String(tenancy._id);
+    const { allocation, billRows, paymentRows, totals, ...summary } = account({
+      tenancy,
+      bills: billsOf.get(key) ?? [],
+      payments: paymentsOf.get(key) ?? [],
+      today,
+    });
+    return {
+      tenancy: tenancy._id,
+      tenant: { _id: tenancy.tenant._id, name: tenancy.tenant.name },
+      room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor },
+      house: { _id: tenancy.house._id, name: tenancy.house.name },
+      ...summary,
+    };
+  });
+
+  const mostLate = (row) => Math.max(0, ...row.unpaid.map((b) => b.daysLate));
+  return rows.sort(
+    (a, b) =>
+      mostLate(b) - mostLate(a) ||
+      b.balance - a.balance ||
+      collator.compare(a.house.name, b.house.name) ||
+      a.room.floor - b.room.floor ||
+      collator.compare(a.room.name, b.room.name),
+  );
+}
+
+/** POST /payments: records money a family paid. */
+export async function recordPayment(input, user) {
+  const tenancy = await getTenancy(input.tenancy);
+  const startISO = dateToISO(tenancy.startDate);
+  if (input.paidOn < startISO) {
+    throw AppError.badRequest(
+      `The payment date can't be before ${tenancy.isExisting ? 'the app start date' : 'the move-in date'} (${startISO}). Money from before that belongs in their old dues.`,
+    );
+  }
+
+  const payment = await Payment.create({
+    tenancy: tenancy._id,
+    house: tenancy.house._id,
+    amount: input.amount,
+    paidOn: isoToDate(input.paidOn),
+    mode: input.mode,
+    note: input.note,
+    receivedBy: user.id,
+  });
+  return payment;
+}
+
+/** DELETE /payments/:id: removes a payment entered by mistake. */
+export async function deletePayment(id) {
+  const payment = await Payment.findByIdAndDelete(id);
+  if (!payment) throw AppError.notFound('Payment not found');
+  return { _id: payment._id, tenancy: payment.tenancy };
+}
+
+/**
+ * GET /payments?month=2026-12: money received in that month (by payment
+ * date), newest first, with the family and room, and the total.
+ */
+export async function listPayments({ month }) {
+  const payments = await Payment.find({
+    paidOn: { $gte: isoToDate(`${month}-01`), $lt: isoToDate(`${addMonths(month, 1)}-01`) },
+  })
+    .populate({
+      path: 'tenancy',
+      select: 'tenant room',
+      populate: [
+        { path: 'tenant', select: 'name' },
+        { path: 'room', select: 'name floor' },
+      ],
+    })
+    .populate({ path: 'house', select: 'name' })
+    .populate({ path: 'receivedBy', select: 'name' })
+    .sort({ paidOn: -1, createdAt: -1 });
+
+  return {
+    month,
+    total: payments.reduce((s, p) => s + p.amount, 0),
+    byMode: {
+      cash: payments.filter((p) => p.mode === 'cash').reduce((s, p) => s + p.amount, 0),
+      upi: payments.filter((p) => p.mode === 'upi').reduce((s, p) => s + p.amount, 0),
+    },
+    payments,
+  };
+}
+
+/**
+ * Registered with billing (see index.js): a bill that money was already paid
+ * toward can't be deleted, or the family's payments would suddenly count
+ * toward something else.
+ */
+export async function assertNothingPaidToward(bill) {
+  const tenancy = await getTenancy(bill.tenancy);
+  const [bills, payments] = await Promise.all([
+    listBillsOfTenancies([tenancy._id]),
+    Payment.find({ tenancy: tenancy._id }).lean(),
+  ]);
+  const { allocation } = account({ tenancy, bills, payments, today: todayISO() });
+  const paid = allocation.bills.find((b) => String(b._id) === String(bill._id))?.paid ?? 0;
+  if (paid > 0) {
+    throw AppError.conflict(
+      `${formatRupees(paid)} has already been paid toward this bill, so it can't be deleted. If a payment was entered by mistake, delete it first.`,
+    );
+  }
+}

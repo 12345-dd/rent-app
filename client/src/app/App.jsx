@@ -6,6 +6,7 @@ import { HouseDetailPage, HousesPage } from '../modules/houses';
 import { MoveInPage, TenancyDetailPage, TenantsPage } from '../modules/tenancies';
 import { AppLayout } from './layout/AppLayout';
 import { NotFoundPage } from './NotFoundPage';
+import { PaymentsPage } from '../modules/payments';
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="tenants/:tenancyId" element={<TenancyDetailPage />} />
           <Route path="billing" element={<BillingPage />} />
           <Route path="bills/:billId" element={<BillPage />} />
+          <Route path="payments" element={<PaymentsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

@@ -24,6 +24,7 @@ import { EditTermsDialog } from '../components/EditTermsDialog';
 import { IdProofViewer } from '../components/IdProofViewer';
 import { ID_PROOF_LABEL, PAYMENT_MODE_LABEL, TENANCY_STATUS } from '../constants';
 import { useTenancy } from '../queries';
+import { RentAccountCard } from '../../payments';
 
 export function TenancyDetailPage() {
   const { tenancyId } = useParams();
@@ -49,6 +50,8 @@ export function TenancyDetailPage() {
       <BackLink house={house} />
 
       <TenancyHeader tenancy={tenancy} onEdit={() => setEditing(true)} />
+
+      <RentAccountCard tenancyId={tenancy._id} familyName={`${tenant.name} · ${room.name}, ${house.name}`} />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card

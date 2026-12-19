@@ -348,7 +348,7 @@ export async function assertTenancyHasNoBills(tenancyId) {
  * Only a family's newest bill can go. Each bill's electricity starts from
  * the previous month's reading, so deleting one in the middle would leave the
  * next bill counting from a reading that no longer exists.
- * (Step 5: a bill with payments against it will also be refused.)
+ * Payments register a guard: a bill that money was paid toward stays.
  */
 export async function deleteBill(id) {
   const bill = await Bill.findById(id);
@@ -358,10 +358,28 @@ export async function deleteBill(id) {
   if (newest.month !== bill.month) {
     throw AppError.conflict(`Delete the ${monthLabel(newest.month)} bill first: a family's bills are deleted newest first`);
   }
+  for (const guard of billDeleteGuards) await guard(bill);
 
   await runInTransaction(async (session) => {
     await Bill.deleteOne({ _id: bill._id }, { session });
     await MeterReading.deleteOne({ tenancy: bill.tenancy, month: bill.month }, { session });
   });
   return { _id: bill._id, house: bill.house, month: bill.month };
+}
+
+// Checks other modules add before a bill is deleted (payments: nothing paid
+// toward it yet), so billing doesn't need to know about them.
+const billDeleteGuards = [];
+
+/** `guard(bill)` throws if the bill must stay. */
+export function registerBillDeleteGuard(guard) {
+  billDeleteGuards.push(guard);
+}
+
+/** Every bill of these tenancies, oldest month first. Used by payments (the ledger). */
+export function listBillsOfTenancies(tenancyIds) {
+  return Bill.find({ tenancy: { $in: tenancyIds } })
+    .select('tenancy month number total dueDate createdAt')
+    .sort({ month: 1 })
+    .lean();
 }
