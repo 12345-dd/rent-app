@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { ArrowLeft, Printer, Trash2 } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Printer, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
@@ -9,6 +9,8 @@ import { formatDay, formatMonth } from '../../../shared/utils/date';
 import { formatRupees, rupeesInWords } from '../../../shared/utils/money';
 import { formatPhone } from '../../../shared/utils/phone';
 import { floorLabel } from '../../houses';
+import { useLedger } from '../../payments';
+import { SendBillDialog } from '../components/SendBillDialog';
 import { useBill, useDeleteBill } from '../queries';
 
 /** Bill No. 7 -> "0007". Bills made before numbering have none. */
@@ -23,6 +25,10 @@ export function BillPage() {
   const { billId } = useParams();
   const { data: bill, isPending, error } = useBill(billId);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sending, setSending] = useState(false);
+  // Their rent account, so the message can say what is already paid and what else is due.
+  const tenancyId = bill?.tenancy?._id;
+  const ledger = useLedger(tenancyId, { enabled: Boolean(tenancyId) });
 
   if (isPending) return <div className="mx-auto h-[36rem] max-w-3xl animate-pulse rounded-2xl bg-navy-900/10" />;
   if (error) {
@@ -39,18 +45,28 @@ export function BillPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <BackLink month={bill.month} house={bill.house?._id} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(true)}>
-            <Trash2 size={18} aria-hidden="true" />
-            Delete bill
+          <Button
+            variant="whatsapp"
+            size="sm"
+            onClick={() => setSending(true)}
+            loading={Boolean(tenancyId) && ledger.isPending}
+          >
+            <MessageCircle size={18} aria-hidden="true" />
+            Send on WhatsApp
           </Button>
           <Button variant="accent" size="sm" onClick={() => window.print()}>
             <Printer size={18} aria-hidden="true" />
             Print / Save as PDF
           </Button>
+          <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(true)}>
+            <Trash2 size={18} aria-hidden="true" />
+            Delete bill
+          </Button>
         </div>
       </div>
 
       <BillSheet bill={bill} />
+      {sending && <SendBillDialog bill={bill} ledger={ledger.data} onClose={() => setSending(false)} />}
       {confirmDelete && <DeleteBillDialog bill={bill} onClose={() => setConfirmDelete(false)} />}
     </section>
   );

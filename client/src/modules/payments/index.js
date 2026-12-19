@@ -3,3 +3,4 @@ export { RentAccountCard } from './components/RentAccountCard';
 export { RentStatusList } from './components/RentStatusList';
 export { PaymentsPage } from './pages/PaymentsPage';
 export { RecordPaymentDialog } from './components/RecordPaymentDialog';
+export { useLedger } from './queries';

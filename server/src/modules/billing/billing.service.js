@@ -1,6 +1,6 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
-import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
+import { addMonths, dateToISO, isoToDate, monthLabel, monthOfISO, todayISO } from '../../shared/utils/date.js';
 import { findHouseOrThrow } from '../houses/index.js';
 import { listOpenTenancies, listOpenTenanciesInHouse } from '../tenancies/index.js';
 import { Bill } from './bill.model.js';
@@ -114,13 +114,41 @@ async function loadSheet(houseId, month, today = todayISO()) {
   }
 
   bills.sort((a, b) => a.room.floor - b.room.floor || collator.compare(a.room.name, b.room.name));
-  return { house, month, billable, billed: bills, notBillable };
+  // Shared-meter houses: everyone who used the main meter in this month,
+  // billed now or not. The main bill is divided between all of them.
+  const mainMeter =
+    house.electricityType === 'shared'
+      ? tenancies
+          .filter((t) => !t.room.ownMeter && livedThereIn(t, month))
+          .map((t) => {
+            const id = String(t._id);
+            const waiting = notBillable.find((row) => String(row.tenancy) === id);
+            return {
+              ...summarise(t),
+              // 'now' = billed in this batch, 'billed' = bill already made, 'later' = not billed (reason says why)
+              status: billable.some((row) => String(row.tenancy) === id) ? 'now' : billedIds.has(id) ? 'billed' : 'later',
+              reason: waiting?.reason ?? null,
+            };
+          })
+      : [];
+
+  return { house, month, billable, billed: bills, notBillable, mainMeter };
+}
+
+/**
+ * Did this family live in the house during `month`? A family that moved in
+ * later did not. One that was here before the app did, even when the app
+ * started after that month (their share then belongs in their old dues).
+ */
+function livedThereIn(tenancy, month) {
+  return tenancy.isExisting || monthOfISO(dateToISO(tenancy.startDate)) <= month;
 }
 
 /** GET /billing/sheet: what the billing screen shows before anything is typed. */
 export async function getSheet({ house: houseId, month }) {
-  const { house, billable, billed, notBillable } = await loadSheet(houseId, month);
+  const { house, billable, billed, notBillable, mainMeter } = await loadSheet(houseId, month);
   return {
+    mainMeter: mainMeter.map(({ tenancy, room, tenant, people, status }) => ({ tenancy, room, tenant, people, status })),
     house: { _id: house._id, name: house.name, type: house.type, electricityType: house.electricityType, ratePerUnit: house.ratePerUnit },
     month,
     billable: billable.map(({ doc, startISO, ...row }) => row),
@@ -136,7 +164,7 @@ export async function getSheet({ house: houseId, month }) {
  * recalculated here from the readings, rents and rates.
  */
 async function buildBills(input) {
-  const { house, month, billable } = await loadSheet(input.house, input.month);
+  const { house, month, billable, mainMeter } = await loadSheet(input.house, input.month);
   if (billable.length === 0) {
     throw AppError.badRequest(`Nobody in ${house.name} can be billed for ${monthLabel(month)}`);
   }
@@ -149,6 +177,8 @@ async function buildBills(input) {
 
   // Electricity, by the house's type.
   let electricity = billable.map(() => null);
+  // Main-meter shares of families not billed now (they are charged on their own bill, or not at all).
+  let unchargedShares = [];
   if (house.electricityType === 'submeter') {
     electricity = billable.map((row) => {
       const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
@@ -161,20 +191,26 @@ async function buildBills(input) {
       return submeterLine({ previous: row.previousReading, current: entry.reading, ratePerUnit: house.ratePerUnit });
     });
   } else if (house.electricityType === 'shared') {
-    // Rooms with their own meter pay that meter's bill in full; the main
-    // meter's bill is split only between the other rooms.
-    const onMain = billable.filter((row) => !row.room.ownMeter);
+    // Rooms with their own meter pay that meter's bill in full. The main
+    // meter's bill is divided between EVERY family on the main meter this
+    // month (`mainMeter`), and each family billed now gets only its share,
+    // so a family billed on another day never pays for someone else.
     let mainLines = [];
-    if (onMain.length > 0) {
+    if (billable.some((row) => !row.room.ownMeter)) {
       if (!input.shared) throw AppError.badRequest('Enter the main electricity bill and how to split it');
       mainLines = sharedLines({
         total: input.shared.amount,
         splitBy: input.shared.splitBy,
-        people: onMain.map((row) => row.people),
+        people: mainMeter.map((row) => row.people),
       });
+      unchargedShares = mainMeter
+        .map((row, i) => ({ row, amount: mainLines[i].amount }))
+        .filter(({ row }) => row.status === 'later')
+        .map(({ row, amount }) => ({ tenancy: row.tenancy, room: row.room, tenant: row.tenant, amount, reason: row.reason }));
     }
+    const shareOf = (row) => mainLines[mainMeter.findIndex((m) => String(m.tenancy) === String(row.tenancy))];
     electricity = billable.map((row) => {
-      if (!row.room.ownMeter) return mainLines[onMain.indexOf(row)];
+      if (!row.room.ownMeter) return shareOf(row);
       const entry = input.ownMeterBills.find((b) => String(b.tenancy) === String(row.tenancy));
       if (!entry) throw AppError.badRequest(`Enter the bill of ${row.room.name}'s own meter`);
       return { type: 'electricity', label: 'Electricity: own meter bill', amount: entry.amount };
@@ -205,16 +241,17 @@ async function buildBills(input) {
     };
   });
 
-  return { house, month, bills };
+  return { house, month, bills, unchargedShares };
 }
 
 /** POST /billing/preview */
 export async function previewBills(input) {
-  const { house, month, bills } = await buildBills(input);
+  const { house, month, bills, unchargedShares } = await buildBills(input);
   return {
     house: { _id: house._id, name: house.name, electricityType: house.electricityType },
     month,
     bills,
+    unchargedShares,
     total: sumTotals(bills),
   };
 }

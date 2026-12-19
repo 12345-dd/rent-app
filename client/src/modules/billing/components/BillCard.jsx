@@ -50,7 +50,7 @@ export function BillCard({ billId, roomName, tenantName, lines, total, dueDate, 
               className="inline-flex min-h-8 items-center gap-1 text-sm font-bold text-brand-700 hover:text-brand-800"
             >
               <FileText size={15} aria-hidden="true" />
-              View bill
+              View or send bill
             </Link>
           )}
         </div>

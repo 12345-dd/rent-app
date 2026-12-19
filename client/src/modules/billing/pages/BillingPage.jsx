@@ -200,7 +200,7 @@ function BillingSheet({ houseId, month }) {
 }
 
 function BillingForm({ sheet, month, onGenerated }) {
-  const { house, billable } = sheet;
+  const { house, billable, mainMeter = [] } = sheet;
   const hasSubmeter = house.electricityType === 'submeter';
   const hasShared = house.electricityType === 'shared';
   // In a shared-meter house, rooms with their own meter are left out of the main bill's split.
@@ -308,11 +308,21 @@ function BillingForm({ sheet, month, onGenerated }) {
               {...register('sharedAmount')}
             />
             <OptionCards legend="Split it" options={SPLIT_OPTIONS} columns={2} {...register('splitBy')} />
-            <p className="text-xs text-slate-500">
-              Split between the {onMainMeter.length} {onMainMeter.length === 1 ? 'family' : 'families'} on the main meter
-              {onMainMeter.length < billable.length && ` (${onMainMeter.map((row) => row.room.name).join(', ')})`}. By people,
-              the head of the family counts as one person.
-            </p>
+            <div className="text-xs text-slate-500">
+              <p>
+                Divided between all {mainMeter.length} {mainMeter.length === 1 ? 'family' : 'families'} on the main meter. Each
+                bill gets only that family's share. By people, the head of the family counts as one person.
+              </p>
+              <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                {mainMeter.map((m) => (
+                  <li key={m.tenancy} className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">
+                    {m.room.name} · {m.tenant.name} · {m.people} {m.people === 1 ? 'person' : 'people'}
+                    {m.status === 'billed' && ' · billed already'}
+                    {m.status === 'later' && ' · not billed now'}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
 
@@ -364,6 +374,27 @@ function BillingForm({ sheet, month, onGenerated }) {
               />
             ))}
           </div>
+
+          {previewData.unchargedShares?.length > 0 && (
+            <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm ring-1 ring-amber-200">
+              <Info size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+              <div className="text-amber-900">
+                <p className="font-bold">Main meter shares not on these bills</p>
+                <ul className="mt-1 space-y-1">
+                  {previewData.unchargedShares.map((share) => (
+                    <li key={share.tenancy}>
+                      {share.room.name} · {share.tenant.name}: <span className="font-bold">{formatRupees(share.amount)}</span>
+                      {share.reason && <span className="block text-xs text-amber-800">{share.reason}</span>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs">
+                  If their bill for {formatMonth(month)} is made later, enter the same main bill then. If the app will never bill
+                  them for this month, add it to their old dues.
+                </p>
+              </div>
+            </div>
+          )}
 
           <ErrorBox error={generate.error} />
           <div className="flex flex-col-reverse gap-3 sm:flex-row">

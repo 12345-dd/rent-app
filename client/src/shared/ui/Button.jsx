@@ -6,6 +6,7 @@ const VARIANTS = {
   accent: 'bg-brand-600 text-white shadow-lg shadow-brand-600/25 hover:bg-brand-700',
   secondary: 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-slate-50',
   danger: 'bg-red-600 text-white shadow-lg shadow-red-600/20 hover:bg-red-700',
+  whatsapp: 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700',
   ghost: 'bg-transparent text-slate-700 hover:bg-slate-100',
 };
 

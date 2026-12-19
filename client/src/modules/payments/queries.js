@@ -9,8 +9,8 @@ export const paymentKeys = {
 };
 
 /** One family's rent account: balance, unpaid bills, next bill, statement. */
-export function useLedger(tenancyId) {
-  return useQuery({ queryKey: paymentKeys.ledger(tenancyId), queryFn: () => paymentsApi.getLedger(tenancyId) });
+export function useLedger(tenancyId, options = {}) {
+  return useQuery({ queryKey: paymentKeys.ledger(tenancyId), queryFn: () => paymentsApi.getLedger(tenancyId), ...options });
 }
 
 /** Every family living here now, with what they owe. Most overdue first. */
