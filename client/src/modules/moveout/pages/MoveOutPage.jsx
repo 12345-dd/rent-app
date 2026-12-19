@@ -10,6 +10,7 @@ import { TextField } from '../../../shared/ui/TextField';
 import { formatDay, todayISO } from '../../../shared/utils/date';
 import { formatRupees } from '../../../shared/utils/money';
 import { ExtraChargesField } from '../../billing';
+import { roomHasMeter } from '../../houses';
 import { RecordPaymentDialog } from '../../payments';
 import { PAYMENT_MODE_OPTIONS, useTenancy } from '../../tenancies';
 import { SettlementPreview } from '../components/SettlementPreview';
@@ -44,8 +45,10 @@ export function MoveOutPage() {
 
 function MoveOutForm({ tenancy }) {
   const { tenant, room, house } = tenancy;
-  const hasSubmeter = house.electricityType === 'submeter';
-  const isShared = house.electricityType === 'shared';
+  // Own meter (submeter house, or own-meter room in a shared house): final reading.
+  const hasSubmeter = roomHasMeter(house, room);
+  // Main-meter room in a shared house: their share of the last main bill, typed in.
+  const isShared = house.electricityType === 'shared' && !room.ownMeter;
   const preview = useSettlementPreview(tenancy._id);
   const [checkedValues, setCheckedValues] = useState(null);
   const [collecting, setCollecting] = useState(false);
@@ -105,15 +108,11 @@ function MoveOutForm({ tenancy }) {
             )}
             {isShared && (
               <TextField
-                label={room.ownMeter ? 'Their own meter’s last bill (optional)' : 'Their share of the electricity (optional)'}
+                label="Their share of the electricity (optional)"
                 icon={IndianRupee}
                 inputMode="decimal"
                 placeholder="e.g. 450"
-                hint={
-                  room.ownMeter
-                    ? 'Electricity on their own meter since the last bill.'
-                    : 'The house has one main meter: enter their part since the last bill.'
-                }
+                hint="The house has one main meter: enter their part since the last bill."
                 error={errors.electricityAmount?.message}
                 {...register('electricityAmount')}
               />

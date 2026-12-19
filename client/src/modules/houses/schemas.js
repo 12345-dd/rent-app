@@ -22,7 +22,8 @@ export const houseFormSchema = (isNew) =>
       flatMeter: z.string().trim().max(30, 'Meter number is too long'),
     })
     .superRefine((data, ctx) => {
-      if (data.electricityType === 'submeter' && data.ratePerUnit <= 0) {
+      // Submeter: every room. Shared: rooms with their own meter.
+      if (data.electricityType !== 'none' && data.ratePerUnit <= 0) {
         ctx.addIssue({
           code: 'custom',
           path: ['ratePerUnit'],

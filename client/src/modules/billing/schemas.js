@@ -33,8 +33,8 @@ export function billingFormSchema({ hasSubmeter, hasShared }) {
       previous: z.number().nullable(),
       reading: z.string(),
       // Shared-meter houses: a room with its own meter types that meter's bill.
+      // Shared-meter houses: this room has its own meter (else it is on the main meter).
       ownMeter: z.boolean(),
-      ownBill: z.string(),
       // Checked below, and only for a family being billed.
       extras: z.array(z.object({ label: z.string(), amount: z.string() })).max(5, 'At most 5 charges per room'),
     })
@@ -49,21 +49,15 @@ export function billingFormSchema({ hasSubmeter, hasShared }) {
           ctx.addIssue({ code: 'custom', path: ['extras', i, ...issue.path], message: issue.message });
         }
       });
-      // No reading for a catch-up month: the app has no reading from before it started.
-      if (hasSubmeter && !r.catchUp) {
+      // A room with its own meter is read (submeter house, or own-meter room in a
+      // shared house). No reading for a catch-up month: the app has no reading from before it started.
+      if ((hasSubmeter || (hasShared && r.ownMeter)) && !r.catchUp) {
         const reading = toReading(r.reading);
         if (r.reading.trim() === '') ctx.addIssue({ code: 'custom', path: ['reading'], message: "Enter this month's reading" });
         else if (reading === null) {
           ctx.addIssue({ code: 'custom', path: ['reading'], message: 'Enter the reading as a whole number' });
         } else if (r.previous !== null && reading < r.previous) {
           ctx.addIssue({ code: 'custom', path: ['reading'], message: 'Less than the previous reading. Check the meter.' });
-        }
-      }
-      if (hasShared && r.ownMeter) {
-        const text = r.ownBill.trim();
-        if (text === '') ctx.addIssue({ code: 'custom', path: ['ownBill'], message: "Enter this meter's bill" });
-        else if (parseRupees(text) === null) {
-          ctx.addIssue({ code: 'custom', path: ['ownBill'], message: 'Enter an amount like 850 or 850.50' });
         }
       }
     });
@@ -97,7 +91,6 @@ export function billingDefaults(billable) {
       previous: row.previousReading,
       reading: '',
       ownMeter: Boolean(row.room.ownMeter),
-      ownBill: '',
       extras: [],
     })),
     sharedAmount: '',
@@ -112,13 +105,12 @@ export function toBillingPayload(data, { house, month, hasSubmeter, hasShared })
   return {
     house,
     month,
-    readings: hasSubmeter ? billed.filter((r) => !r.catchUp).map((r) => ({ tenancy: r.tenancy, reading: toReading(r.reading) })) : [],
+    readings: billed
+      .filter((r) => (hasSubmeter || (hasShared && r.ownMeter)) && !r.catchUp)
+      .map((r) => ({ tenancy: r.tenancy, reading: toReading(r.reading) })),
     shared: needsMainBill(data.rows, hasShared)
       ? { amount: parseRupees(data.sharedAmount.trim()), splitBy: data.splitBy }
       : null,
-    ownMeterBills: hasShared
-      ? billed.filter((r) => r.ownMeter).map((r) => ({ tenancy: r.tenancy, amount: parseRupees(r.ownBill.trim()) }))
-      : [],
     skip: data.rows.filter((r) => !r.include).map((r) => r.tenancy),
     catchUp: billed.filter((r) => r.catchUp).map((r) => ({ tenancy: r.tenancy, paid: r.paid === 'yes' })),
     extras: data.extras,

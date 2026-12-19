@@ -30,9 +30,12 @@ function withCounts(house, counts) {
   return { ...house.toJSON(), roomCounts: counts[house._id.toString()] ?? { ...EMPTY_COUNTS } };
 }
 
-/** A submeter house needs a rate; for shared/none the rate is not used, so it is stored as 0. */
+/**
+ * Submeter and shared houses need a rate (shared: for rooms with their own
+ * meter). With electricity not billed the rate is not used, so it is stored as 0.
+ */
 function normaliseElectricity(data) {
-  if (data.electricityType && data.electricityType !== 'submeter') {
+  if (data.electricityType === 'none') {
     return { ...data, ratePerUnit: 0 };
   }
   return data;
@@ -44,8 +47,8 @@ function assertValidElectricity(house) {
       "A flat has one unit, so electricity can't be shared. Choose submeter or not billed.",
     );
   }
-  if (house.electricityType === 'submeter' && !(house.ratePerUnit > 0)) {
-    throw AppError.badRequest('Enter the rate per unit for a house with submeters');
+  if (house.electricityType !== 'none' && !(house.ratePerUnit > 0)) {
+    throw AppError.badRequest('Enter the rate per unit');
   }
 }
 

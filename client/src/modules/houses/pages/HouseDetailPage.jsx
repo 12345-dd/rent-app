@@ -217,7 +217,7 @@ function HouseHeader({ house, flatUnit, onEdit, onDelete }) {
             <Chip icon={property.icon}>{property.label}</Chip>
             <Chip icon={electricity.icon}>
               {electricity.label}
-              {house.electricityType === 'submeter' && ` · ${formatRupees(house.ratePerUnit)} per unit`}
+              {house.electricityType !== 'none' && house.ratePerUnit > 0 && ` · ${formatRupees(house.ratePerUnit)} per unit`}
             </Chip>
           </div>
         </div>

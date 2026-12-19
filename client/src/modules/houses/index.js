@@ -6,3 +6,4 @@ export { ELECTRICITY_LABEL, floorLabel } from './constants';
 export { HouseDetailPage } from './pages/HouseDetailPage';
 export { HousesPage } from './pages/HousesPage';
 export { useHouse, useHouses, useRooms } from './queries';
+export { roomHasMeter } from './meter';

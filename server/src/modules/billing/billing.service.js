@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, monthOfISO, todayISO } from '../../shared/utils/date.js';
-import { findHouseOrThrow } from '../houses/index.js';
+import { findHouseOrThrow, roomHasMeter } from '../houses/index.js';
 import { listOpenTenancies, listOpenTenanciesInHouse, moveStartEarlier } from '../tenancies/index.js';
 import { Bill } from './bill.model.js';
 import {
@@ -122,7 +122,7 @@ async function loadSheet(houseId, month, today = todayISO()) {
         doc: tenancy,
         startISO,
         period,
-        previousReading: house.electricityType === 'submeter' ? await previousReading(tenancy, month) : null,
+        previousReading: roomHasMeter(house, tenancy.room) ? await previousReading(tenancy, month) : null,
       });
     }
   }
@@ -203,7 +203,7 @@ async function buildBills(input) {
   }
 
   const known = new Set(sheet.billable.map((row) => String(row.tenancy)));
-  const mentioned = [...input.readings, ...input.roomExtras, ...input.ownMeterBills].map((x) => x.tenancy);
+  const mentioned = [...input.readings, ...input.roomExtras].map((x) => x.tenancy);
   if ([...mentioned, ...input.skip, ...input.catchUp.map((c) => c.tenancy)].some((id) => !known.has(String(id)))) {
     throw AppError.conflict('The list of rooms has changed. Refresh the page and try again.');
   }
@@ -228,21 +228,27 @@ async function buildBills(input) {
   let electricity = billable.map(() => null);
   // Main-meter shares of families not billed now (they are charged on their own bill, or not at all).
   let unchargedShares = [];
+  // A room with its own meter (every room of a submeter house, or an "own
+  // meter" room in a shared house): (reading now − previous) × rate per unit.
+  const meterLine = (row) => {
+    // Before the app there is no meter reading to start from: no units this month.
+    if (row.catchUp) return null;
+    if (!(house.ratePerUnit > 0)) {
+      throw AppError.badRequest(`Set the rate per unit for ${house.name} first (Houses → ${house.name} → Edit)`);
+    }
+    const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
+    if (!entry) throw AppError.badRequest(`Enter this month's meter reading for ${row.room.name}`);
+    if (row.previousReading !== null && entry.reading < row.previousReading) {
+      throw AppError.badRequest(
+        `${row.room.name}: the reading ${entry.reading} is less than the previous reading ${row.previousReading}`,
+      );
+    }
+    return submeterLine({ previous: row.previousReading, current: entry.reading, ratePerUnit: house.ratePerUnit });
+  };
   if (house.electricityType === 'submeter') {
-    electricity = billable.map((row) => {
-      // Before the app there is no meter reading to start from: no units this month.
-      if (row.catchUp) return null;
-      const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
-      if (!entry) throw AppError.badRequest(`Enter this month's meter reading for ${row.room.name}`);
-      if (row.previousReading !== null && entry.reading < row.previousReading) {
-        throw AppError.badRequest(
-          `${row.room.name}: the reading ${entry.reading} is less than the previous reading ${row.previousReading}`,
-        );
-      }
-      return submeterLine({ previous: row.previousReading, current: entry.reading, ratePerUnit: house.ratePerUnit });
-    });
+    electricity = billable.map(meterLine);
   } else if (house.electricityType === 'shared') {
-    // Rooms with their own meter pay that meter's bill in full. The main
+    // Rooms with their own meter pay their own units. The main
     // meter's bill is divided between EVERY family on the main meter this
     // month (`mainMeter`), and each family billed now gets only its share,
     // so a family billed on another day never pays for someone else.
@@ -260,12 +266,7 @@ async function buildBills(input) {
         .map(({ row, amount }) => ({ tenancy: row.tenancy, room: row.room, tenant: row.tenant, amount, reason: row.reason }));
     }
     const shareOf = (row) => mainLines[mainMeter.findIndex((m) => String(m.tenancy) === String(row.tenancy))];
-    electricity = billable.map((row) => {
-      if (!row.room.ownMeter) return shareOf(row);
-      const entry = input.ownMeterBills.find((b) => String(b.tenancy) === String(row.tenancy));
-      if (!entry) throw AppError.badRequest(`Enter the bill of ${row.room.name}'s own meter`);
-      return { type: 'electricity', label: 'Electricity: own meter bill', amount: entry.amount };
-    });
+    electricity = billable.map((row) => (row.room.ownMeter ? meterLine(row) : shareOf(row)));
   }
 
   const bills = billable.map((row, i) => {

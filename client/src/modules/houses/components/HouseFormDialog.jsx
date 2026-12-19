@@ -109,13 +109,17 @@ function HouseForm({ house, onClose, onSaved }) {
         {...register('electricityType')}
       />
 
-      {isSubmeter && (
+      {electricityType !== 'none' && (
         <TextField
           label="Rate per unit"
           placeholder="e.g. 8.50"
           icon={IndianRupee}
           inputMode="decimal"
-          hint="Price of 1 unit (kWh) charged to tenants"
+          hint={
+            electricityType === 'shared'
+              ? 'Price of 1 unit (kWh) for rooms with their own meter: (reading now − last reading) × this rate'
+              : 'Price of 1 unit (kWh) charged to tenants'
+          }
           error={errors.ratePerUnit?.message}
           {...register('ratePerUnit')}
         />

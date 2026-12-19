@@ -22,7 +22,7 @@ import { addDaysISO, formatDay, todayISO } from '../../../shared/utils/date';
 import { formatRupees, parseRupees } from '../../../shared/utils/money';
 import { ordinal } from '../../../shared/utils/ordinal';
 import { formatPhone } from '../../../shared/utils/phone';
-import { ELECTRICITY_LABEL, floorLabel, useHouse, useRooms } from '../../houses';
+import { ELECTRICITY_LABEL, floorLabel, roomHasMeter, useHouse, useRooms } from '../../houses';
 import {
   EmergencyContactFields,
   HeadOfFamilyFields,
@@ -124,7 +124,8 @@ function MoveInForm({ house, room }) {
   const stepsRef = useRef(null);
 
   const isExisting = kind === 'existing';
-  const hasSubmeter = house.electricityType === 'submeter';
+  // Submeter house, or an own-meter room in a shared house: the starting reading is needed.
+  const hasSubmeter = roomHasMeter(house, room);
   // The rules change with the choices above, so the schema is rebuilt when they do.
   const schema = useMemo(() => moveInFormSchema({ isExisting, hasSubmeter }), [isExisting, hasSubmeter]);
 
@@ -544,7 +545,7 @@ function ReviewStep({ control, house, room, isExisting, photo, onEdit }) {
         <ReviewRow label={isExisting ? 'App start date' : 'Move-in date'} value={formatDay(v.startDate)} />
         <ReviewRow label="Rent" value={`${rupees(v.rent)} / month, due on the ${ordinal(Number(v.dueDay))}`} />
         <ReviewRow label="Notice period" value={v.noticePeriodDays === '0' ? 'None' : `${v.noticePeriodDays} days`} />
-        {house.electricityType === 'submeter' && <ReviewRow label="Starting meter reading" value={v.startMeterReading} />}
+        {roomHasMeter(house, room) && <ReviewRow label="Starting meter reading" value={v.startMeterReading} />}
         <ReviewRow
           label="Deposit"
           value={
@@ -630,7 +631,8 @@ function RoomSummary({ house, room }) {
           <dt className="text-xs text-slate-300">Electricity</dt>
           <dd className="font-bold">
             {ELECTRICITY_LABEL[house.electricityType]}
-            {house.electricityType === 'submeter' && room.meterNumber && ` · meter ${room.meterNumber}`}
+            {house.electricityType === 'shared' && room.ownMeter && ' · own meter (units × rate)'}
+            {roomHasMeter(house, room) && room.meterNumber && ` · meter ${room.meterNumber}`}
           </dd>
         </div>
       </dl>

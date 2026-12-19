@@ -49,7 +49,7 @@ export function HouseCard({ house }) {
         )}
         <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">
           {ELECTRICITY_LABEL[house.electricityType]}
-          {house.electricityType === 'submeter' && ` · ${formatRupees(house.ratePerUnit)}/unit`}
+          {house.electricityType !== 'none' && house.ratePerUnit > 0 && ` · ${formatRupees(house.ratePerUnit)}/unit`}
         </span>
       </div>
 

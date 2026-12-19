@@ -31,7 +31,8 @@ export const sheetQuery = z.object({
 export const billingRequestSchema = z.object({
   house: objectId,
   month: billingMonth,
-  // Submeter houses: this month's reading for each tenancy being billed.
+  // Rooms with their own meter (submeter houses, and "own meter" rooms in a
+  // shared house): this month's reading for each tenancy being billed.
   readings: z
     .array(
       z.object({
@@ -53,12 +54,6 @@ export const billingRequestSchema = z.object({
     })
     .nullable()
     .default(null),
-  // Shared-electricity houses: rooms with their own separate meter. That
-  // meter's whole bill goes on the family's bill.
-  ownMeterBills: z
-    .array(z.object({ tenancy: objectId, amount: paise('Own meter bill') }))
-    .max(100)
-    .default([]),
   // Existing families billed for the month before their app start: was that
   // month's bill already paid (before the app)? Paid ones get a payment too.
   catchUp: z

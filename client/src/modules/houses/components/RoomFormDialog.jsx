@@ -15,7 +15,7 @@ import { roomFormSchema } from '../schemas';
 // Shared-meter houses: is this room on the main meter, or does it have its own?
 const METER_OPTIONS = [
   { value: 'main', label: 'Main meter', description: 'Shares the main bill with the other rooms', icon: Gauge },
-  { value: 'own', label: 'Own meter', description: 'Pays its own meter’s bill in full', icon: PlugZap },
+  { value: 'own', label: 'Own meter', description: 'Units from its meter reading × rate per unit', icon: PlugZap },
 ];
 
 /** Add a room to `house` (no `room`) or edit one. */

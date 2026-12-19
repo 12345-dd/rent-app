@@ -11,6 +11,7 @@ import { BALANCE_OPTIONS, DUE_DAY_OPTIONS, NOTICE_OPTIONS } from '../constants';
 import { useUpdateTenancy } from '../queries';
 import { editTermsDefaults, editTermsSchema, toTermsPayload } from '../schemas';
 import { SectionTitle } from './TenantFields';
+import { roomHasMeter } from '../../houses';
 
 /**
  * Edit a family's rent terms: start date, rent, due day, notice period,
@@ -27,7 +28,7 @@ export function EditTermsDialog({ open, onClose, tenancy }) {
 
 function EditTermsForm({ tenancy, onClose }) {
   const isExisting = tenancy.isExisting;
-  const hasSubmeter = tenancy.house?.electricityType === 'submeter';
+  const hasSubmeter = roomHasMeter(tenancy.house, tenancy.room);
   const update = useUpdateTenancy(tenancy._id);
   const {
     register,

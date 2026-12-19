@@ -4,7 +4,7 @@ import { runInTransaction } from '../../shared/db/transaction.js';
 import { detectFileType } from '../../shared/http/upload.js';
 import { deleteFile, openFile, saveFile } from '../../shared/storage/privateFiles.js';
 import { addDaysISO, dateToISO, isoToDate, todayISO } from '../../shared/utils/date.js';
-import { claimVacantRoom, getRoomWithHouse, releaseRoom, setRoomNotice } from '../houses/index.js';
+import { claimVacantRoom, getRoomWithHouse, releaseRoom, roomHasMeter, setRoomNotice } from '../houses/index.js';
 import { Tenancy } from './tenancy.model.js';
 import { Tenant } from './tenant.model.js';
 
@@ -50,8 +50,8 @@ export async function moveIn(input, file, user) {
   }
 
   // A starting reading only makes sense if the room has its own meter.
-  const hasSubmeter = house.electricityType === 'submeter';
-  if (hasSubmeter && input.startMeterReading === null) {
+  const hasMeter = roomHasMeter(house, room);
+  if (hasMeter && input.startMeterReading === null) {
     throw AppError.badRequest('Enter the starting meter reading');
   }
 
@@ -102,7 +102,7 @@ export async function moveIn(input, file, user) {
             rent: input.rent,
             dueDay: input.dueDay,
             noticePeriodDays: input.noticePeriodDays,
-            startMeterReading: hasSubmeter ? input.startMeterReading : null,
+            startMeterReading: hasMeter ? input.startMeterReading : null,
             openingBalance: input.isExisting ? input.openingBalance : 0,
             deposit,
             createdBy: user.id,
@@ -233,7 +233,9 @@ export function registerTenancyStartGuard(guard) {
  * has no bills (otherwise the old bills would cover the wrong dates).
  */
 export async function updateTenancy(id, changes) {
-  const tenancy = await Tenancy.findById(id).populate({ path: 'house', select: 'electricityType' });
+  const tenancy = await Tenancy.findById(id)
+    .populate({ path: 'house', select: 'electricityType' })
+    .populate({ path: 'room', select: 'ownMeter' });
   if (!tenancy) throw AppError.notFound('Tenancy not found');
   if (tenancy.status === 'closed') throw AppError.conflict('This family has moved out; its terms can no longer change');
 
@@ -249,7 +251,7 @@ export async function updateTenancy(id, changes) {
     throw AppError.badRequest('Old dues are only for families who lived here before the app');
   }
   if (changes.startMeterReading !== undefined) {
-    if (tenancy.house.electricityType !== 'submeter') throw AppError.badRequest('This house has no room meters');
+    if (!roomHasMeter(tenancy.house, tenancy.room)) throw AppError.badRequest('This room has no meter of its own');
     if (changes.startMeterReading === null) throw AppError.badRequest('Enter the starting meter reading');
   }
 

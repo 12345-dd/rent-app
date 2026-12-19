@@ -291,8 +291,8 @@ function BillingForm({ sheet, month, onGenerated }) {
               (onMainMeter.length === billable.length
                 ? 'Type the main electricity bill and choose how to split it.'
                 : hasMainMeter
-                  ? "Type each own meter's bill below, then the main meter's bill and how to split it."
-                  : "Type each room's own meter bill.")}
+                  ? `Read each own-meter room's meter below (${formatRupees(house.ratePerUnit)} per unit), then type the main meter's bill and how to split it.`
+                  : `Read each room's own meter and type the number. ${formatRupees(house.ratePerUnit)} per unit.`)}
             {house.electricityType === 'none' && 'Electricity is included in rent, so only rent and any extra charges are billed.'}
           </p>
 
@@ -496,7 +496,8 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
           <p className="text-sm text-amber-900">
             <span className="font-bold">Existing family, in the app from {formatDay(row.catchUp.appStart)}.</span> They lived
             here in {formatDay(row.period.from, 'D MMM')} – {formatDay(row.period.to, 'D MMM')}, so this month can be billed now.
-            {hasSubmeter && ' There is no meter reading from before the app: add the electricity as a charge just for this family below.'}
+            {(hasSubmeter || ownMeter) &&
+              ' There is no meter reading from before the app: add the electricity as a charge just for this family below.'}
           </p>
           <OptionCards
             legend={`Was this bill already paid?`}
@@ -512,7 +513,7 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
         </div>
       )}
 
-      {include && hasSubmeter && !row.catchUp && (
+      {include && (hasSubmeter || ownMeter) && !row.catchUp && (
         <div className="mt-3 grid items-start gap-3 sm:grid-cols-[1fr_1fr]">
           <TextField
             label={row.previousReading === null ? "This month's reading" : `Reading now (last: ${row.previousReading})`}
@@ -539,19 +540,6 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
             )}
           </div>
         </div>
-      )}
-
-      {include && ownMeter && (
-        <TextField
-          label="Own meter bill"
-          icon={IndianRupee}
-          inputMode="decimal"
-          placeholder="e.g. 850"
-          hint="This room's own electricity bill, charged in full to this family."
-          className="mt-3 sm:max-w-xs"
-          error={rowErrors.ownBill?.message}
-          {...register(`rows.${index}.ownBill`)}
-        />
       )}
 
       <div className={`mt-3 ${include ? '' : 'hidden'}`}>
