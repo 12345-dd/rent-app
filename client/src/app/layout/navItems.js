@@ -1,4 +1,4 @@
-import { Building2, LayoutDashboard, ReceiptIndianRupee, Users, Wallet } from 'lucide-react';
+import { Building2, History, LayoutDashboard, ReceiptIndianRupee, Users, Wallet } from 'lucide-react';
 
 /**
  * The app's main sections, grouped as they appear in the sidebar.
@@ -17,6 +17,7 @@ export const NAV_SECTIONS = [
       { label: 'Tenants', icon: Users, to: '/tenants' },
       { label: 'Billing', icon: ReceiptIndianRupee, to: '/billing' },
       { label: 'Payments', icon: Wallet, to: '/payments' },
+      { label: 'Past tenants', short: 'Past', icon: History, to: '/past-tenants' },
     ],
   },
 ];
@@ -24,6 +25,7 @@ export const NAV_SECTIONS = [
 /** Title for the top bar, from the current path. */
 export function pageTitle(pathname) {
   if (pathname.endsWith('/move-in')) return 'Move in';
+  if (pathname.endsWith('/move-out')) return 'Move out';
   if (pathname.startsWith('/bills/')) return 'Bill';
   for (const section of NAV_SECTIONS) {
     for (const item of section.items) {

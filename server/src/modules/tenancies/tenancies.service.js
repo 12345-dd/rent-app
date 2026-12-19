@@ -3,8 +3,8 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { detectFileType } from '../../shared/http/upload.js';
 import { deleteFile, openFile, saveFile } from '../../shared/storage/privateFiles.js';
-import { dateToISO, isoToDate, todayISO } from '../../shared/utils/date.js';
-import { claimVacantRoom, getRoomWithHouse } from '../houses/index.js';
+import { addDaysISO, dateToISO, isoToDate, todayISO } from '../../shared/utils/date.js';
+import { claimVacantRoom, getRoomWithHouse, releaseRoom, setRoomNotice } from '../houses/index.js';
 import { Tenancy } from './tenancy.model.js';
 import { Tenant } from './tenant.model.js';
 
@@ -25,7 +25,8 @@ function findTenancyDetail(filter) {
     .populate({ path: 'room', select: 'name floor meterNumber' })
     .populate({ path: 'house', select: 'name type electricityType ratePerUnit' })
     .populate({ path: 'deposit.receivedBy', select: 'name' })
-    .populate({ path: 'createdBy', select: 'name' });
+    .populate({ path: 'createdBy', select: 'name' })
+    .populate({ path: 'settlement.settledBy', select: 'name' });
 }
 
 export async function getTenancy(id) {
@@ -264,4 +265,59 @@ export async function updateTenancy(id, changes) {
   if (startDate !== undefined) tenancy.startDate = isoToDate(startDate);
   await tenancy.save();
   return getTenancy(id);
+}
+
+/**
+ * POST /tenancies/:id/notice: the family has said they will leave.
+ * Their last day is notice date + notice period unless one is given, and the
+ * room shows "notice". Sending it again changes the dates.
+ * Tenancy and room change together, in one transaction.
+ */
+export async function giveNotice(id, { noticeDate, lastDate }) {
+  const tenancy = await Tenancy.findById(id);
+  if (!tenancy) throw AppError.notFound('Tenancy not found');
+  if (tenancy.status === 'closed') throw AppError.conflict('This family has already moved out');
+  if (noticeDate < dateToISO(tenancy.startDate)) {
+    throw AppError.badRequest(`The notice date can't be before ${tenancy.isExisting ? 'the app start date' : 'the move-in date'}`);
+  }
+
+  await runInTransaction(async (session) => {
+    tenancy.status = 'notice';
+    tenancy.noticeDate = isoToDate(noticeDate);
+    tenancy.lastDate = isoToDate(lastDate ?? addDaysISO(noticeDate, tenancy.noticePeriodDays));
+    await tenancy.save({ session });
+    await setRoomNotice(tenancy.room, tenancy._id, true, session);
+  });
+  return getTenancy(id);
+}
+
+/** DELETE /tenancies/:id/notice: the family is staying after all. */
+export async function cancelNotice(id) {
+  const tenancy = await Tenancy.findById(id);
+  if (!tenancy) throw AppError.notFound('Tenancy not found');
+  if (tenancy.status !== 'notice') throw AppError.conflict('This family is not on notice');
+
+  await runInTransaction(async (session) => {
+    tenancy.status = 'active';
+    tenancy.noticeDate = null;
+    tenancy.lastDate = null;
+    await tenancy.save({ session });
+    await setRoomNotice(tenancy.room, tenancy._id, false, session);
+  });
+  return getTenancy(id);
+}
+
+/**
+ * Used by the move-out module, inside its transaction: closes the tenancy
+ * with its settlement and empties the room. The status filter makes a second
+ * "Confirm" (or two people at once) fail instead of settling twice.
+ */
+export async function closeTenancy(tenancy, settlement, session) {
+  const result = await Tenancy.updateOne(
+    { _id: tenancy._id, status: { $in: ['active', 'notice'] } },
+    { $set: { status: 'closed', lastDate: settlement.moveOutDate, settlement } },
+    { session },
+  );
+  if (result.matchedCount === 0) throw AppError.conflict('This family has already moved out');
+  await releaseRoom(tenancy.room._id ?? tenancy.room, tenancy._id, session);
 }

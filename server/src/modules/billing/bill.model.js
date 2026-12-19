@@ -42,6 +42,10 @@ const billSchema = new mongoose.Schema(
     },
     total: { type: Number, required: true, min: 0, validate: wholePaise },
     dueDate: { type: Date, required: true },
+    // Made at move-out. endsOn is set when the family left before the rent
+    // month was over (that month's rent is then pro-rated by days).
+    isFinal: { type: Boolean, default: false },
+    endsOn: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   {

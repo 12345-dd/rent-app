@@ -3,7 +3,8 @@ import { LoginPage, ProtectedRoute } from '../modules/auth';
 import { BillingPage, BillPage } from '../modules/billing';
 import { DashboardPage } from '../modules/dashboard';
 import { HouseDetailPage, HousesPage } from '../modules/houses';
-import { MoveInPage, TenancyDetailPage, TenantsPage } from '../modules/tenancies';
+import { MoveInPage, PastTenantsPage, TenancyDetailPage, TenantsPage } from '../modules/tenancies';
+import { MoveOutPage } from '../modules/moveout';
 import { AppLayout } from './layout/AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { PaymentsPage } from '../modules/payments';
@@ -22,6 +23,8 @@ export default function App() {
           <Route path="houses/:houseId/rooms/:roomId/move-in" element={<MoveInPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenancyId" element={<TenancyDetailPage />} />
+          <Route path="tenants/:tenancyId/move-out" element={<MoveOutPage />} />
+          <Route path="past-tenants" element={<PastTenantsPage />} />
           <Route path="billing" element={<BillingPage />} />
           <Route path="bills/:billId" element={<BillPage />} />
           <Route path="payments" element={<PaymentsPage />} />

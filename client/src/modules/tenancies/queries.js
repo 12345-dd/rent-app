@@ -77,3 +77,33 @@ export function useUpdateTenancy(tenancyId) {
     },
   });
 }
+
+/** Everyone who has moved out. */
+export function usePastTenancies() {
+  return useTenancies('closed');
+}
+
+/**
+ * A notice changes the room's colour, the billing sheet (no regular bill for
+ * the month they leave in) and the dashboard, so all of those refresh.
+ */
+function useNoticeMutation(tenancyId, mutationFn) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (tenancy) => {
+      queryClient.setQueryData(tenancyKeys.detail(tenancyId), tenancy);
+      for (const key of [tenancyKeys.all, ['houses'], ['billing'], ['payments'], ['dashboard']]) {
+        queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+}
+
+export function useGiveNotice(tenancyId) {
+  return useNoticeMutation(tenancyId, (body) => tenanciesApi.giveNotice(tenancyId, body));
+}
+
+export function useCancelNotice(tenancyId) {
+  return useNoticeMutation(tenancyId, () => tenanciesApi.cancelNotice(tenancyId));
+}

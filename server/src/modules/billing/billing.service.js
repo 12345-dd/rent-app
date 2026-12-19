@@ -89,6 +89,13 @@ async function loadSheet(houseId, month, today = todayISO()) {
       notBillable.push({ ...summarise(tenancy), reason: `Already billed for ${monthLabel(later.month)}, a later month` });
     } else if (nextDue < month) {
       notBillable.push({ ...summarise(tenancy), reason: `Make the ${monthLabel(nextDue)} bill first` });
+    } else if (tenancy.lastDate && period.to > dateToISO(tenancy.lastDate)) {
+      // On notice and leaving during this rent month: the part they stay is
+      // charged in the final bill at move-out, pro-rated by days.
+      notBillable.push({
+        ...summarise(tenancy),
+        reason: `Leaving on ${shortDay(dateToISO(tenancy.lastDate))}. This month goes in the final bill at move-out`,
+      });
     } else if (period.next > today) {
       // Rent is paid once the rent month is complete (joined 6 Nov -> 6 Dec).
       notBillable.push({
@@ -280,7 +287,8 @@ export async function getBill(id) {
   const startISO = bill.tenancy ? dateToISO(bill.tenancy.startDate) : `${bill.month}-01`;
   const { from, to } = billingPeriod({ startISO, month: bill.month });
 
-  return { ...bill.toJSON(), period: { from, to } };
+  // A final bill can end early: the family left before the rent month was over.
+  return { ...bill.toJSON(), period: { from, to: bill.endsOn ? dateToISO(bill.endsOn) : to } };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -306,7 +314,11 @@ export async function listMissingBills(today = todayISO()) {
       lastBilledMonth: lastBilled.get(String(tenancy._id)) ?? null,
       today,
     });
+    // A family on notice gets no regular bill for the month they leave in (see loadSheet).
+    const lastDay = tenancy.lastDate ? dateToISO(tenancy.lastDate) : null;
+    const startISO = dateToISO(tenancy.startDate);
     for (const { month, dueDate } of months) {
+      if (lastDay && billingPeriod({ startISO, month }).to > lastDay) break;
       rows.push({
         tenancy: tenancy._id,
         house: { _id: tenancy.house._id, name: tenancy.house.name },
@@ -374,6 +386,50 @@ const billDeleteGuards = [];
 /** `guard(bill)` throws if the bill must stay. */
 export function registerBillDeleteGuard(guard) {
   billDeleteGuards.push(guard);
+}
+
+/**
+ * Used by move-out: where a family's billing stands. Their latest billed
+ * month (null if none yet) and the meter reading the next bill starts from.
+ */
+export async function getBillingPosition(tenancy) {
+  const last = await Bill.findOne({ tenancy: tenancy._id }).sort({ month: -1 }).select('month');
+  const lastBilledMonth = last?.month ?? null;
+  const nextMonth = lastBilledMonth ? addMonths(lastBilledMonth, 1) : firstBillableMonth({ startISO: dateToISO(tenancy.startDate) });
+  return { lastBilledMonth, nextMonth, previousReading: await previousReading(tenancy, nextMonth) };
+}
+
+/**
+ * Used by move-out, inside its transaction: saves the final bills (and the
+ * final meter reading with the last one). Each bill is
+ * { month, lines, total, endsOn: "YYYY-MM-DD" | null }; all are due on `dueDate`.
+ */
+export async function saveFinalBills({ tenancy, bills, finalReading, dueDate, user, session }) {
+  if (bills.length === 0) return;
+  const lastMonth = bills.at(-1).month;
+  if (finalReading !== null && finalReading !== undefined) {
+    await MeterReading.create(
+      [{ room: tenancy.room._id, tenancy: tenancy._id, month: lastMonth, reading: finalReading, enteredBy: user.id }],
+      { session },
+    );
+  }
+  const firstNumber = await reserveNumbers('bill', bills.length, session);
+  await Bill.insertMany(
+    bills.map((b, i) => ({
+      number: firstNumber + i,
+      tenancy: tenancy._id,
+      room: tenancy.room._id,
+      house: tenancy.house._id,
+      month: b.month,
+      lines: b.lines,
+      total: b.total,
+      dueDate: isoToDate(dueDate),
+      isFinal: true,
+      endsOn: b.endsOn ? isoToDate(b.endsOn) : null,
+      createdBy: user.id,
+    })),
+    { session },
+  );
 }
 
 /** Every bill of these tenancies, oldest month first. Used by payments (the ledger). */

@@ -274,3 +274,24 @@ export function toTermsPayload(data, { isExisting, hasSubmeter }) {
     ...(isExisting && { openingBalance: sign * (data.balanceAmount ?? 0) }),
   };
 }
+
+// ---------- Notice ----------
+// Same rules as noticeSchema on the server.
+export const noticeFormSchema = z
+  .object({
+    noticeDate: z
+      .string()
+      .refine((d) => d !== '', 'Enter the date they gave notice')
+      .refine((d) => d <= todayISO(), 'The notice date cannot be in the future'),
+    lastDate: z.string().refine((d) => d !== '', 'Enter their last day'),
+  })
+  .refine((v) => v.lastDate >= v.noticeDate, { path: ['lastDate'], message: 'The last day cannot be before the notice date' });
+
+/** Changing a notice starts from its dates; a new one from today + the notice period. */
+export function noticeDefaults(tenancy) {
+  const noticeDate = tenancy.noticeDate ? tenancy.noticeDate.slice(0, 10) : todayISO();
+  return {
+    noticeDate,
+    lastDate: tenancy.lastDate ? tenancy.lastDate.slice(0, 10) : addDaysISO(noticeDate, tenancy.noticePeriodDays),
+  };
+}

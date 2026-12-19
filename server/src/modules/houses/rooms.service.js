@@ -58,6 +58,30 @@ export async function claimVacantRoom(roomId, tenancyId, session) {
   }
 }
 
+/**
+ * Notice given (onNotice = true) or taken back (false). Only touches the room
+ * if it still belongs to this tenancy, so a stale request can't change
+ * another family's room.
+ */
+export async function setRoomNotice(roomId, tenancyId, onNotice, session) {
+  const result = await Room.updateOne(
+    { _id: roomId, currentTenancy: tenancyId },
+    { $set: { status: onNotice ? 'notice' : 'occupied' } },
+    { session },
+  );
+  if (result.matchedCount === 0) throw AppError.conflict('This room no longer belongs to this family');
+}
+
+/** Move-out: the room is empty again and ready for the next family. */
+export async function releaseRoom(roomId, tenancyId, session) {
+  const result = await Room.updateOne(
+    { _id: roomId, currentTenancy: tenancyId },
+    { $set: { status: 'vacant', currentTenancy: null } },
+    { session },
+  );
+  if (result.matchedCount === 0) throw AppError.conflict('This room no longer belongs to this family');
+}
+
 export async function createRoom(data) {
   const house = await findHouseOrThrow(data.house);
   if (house.type === 'flat') {

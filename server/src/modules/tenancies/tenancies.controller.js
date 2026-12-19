@@ -40,3 +40,11 @@ export async function idProof(req, res) {
 export async function updateTenancy(req, res) {
   res.json({ success: true, data: await service.updateTenancy(req.params.id, req.body) });
 }
+
+export async function giveNotice(req, res) {
+  res.json({ success: true, data: await service.giveNotice(req.params.id, req.body) });
+}
+
+export async function cancelNotice(req, res) {
+  res.json({ success: true, data: await service.cancelNotice(req.params.id) });
+}

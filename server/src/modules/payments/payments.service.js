@@ -153,6 +153,7 @@ export async function listRentStatus(today = todayISO()) {
 /** POST /payments: records money a family paid. */
 export async function recordPayment(input, user) {
   const tenancy = await getTenancy(input.tenancy);
+  assertNotSettled(tenancy);
   const startISO = dateToISO(tenancy.startDate);
   if (input.paidOn < startISO) {
     throw AppError.badRequest(
@@ -174,9 +175,37 @@ export async function recordPayment(input, user) {
 
 /** DELETE /payments/:id: removes a payment entered by mistake. */
 export async function deletePayment(id) {
-  const payment = await Payment.findByIdAndDelete(id);
+  const payment = await Payment.findById(id);
   if (!payment) throw AppError.notFound('Payment not found');
+  assertNotSettled(await getTenancy(payment.tenancy));
+  await payment.deleteOne();
   return { _id: payment._id, tenancy: payment.tenancy };
+}
+
+/**
+ * Once a family has moved out, their account was settled against the
+ * deposit. A payment added or removed later would make that settlement wrong.
+ */
+function assertNotSettled(tenancy) {
+  if (tenancy.status === 'closed') {
+    throw AppError.conflict('This family has moved out and their account is settled, so its payments can no longer change');
+  }
+}
+
+/**
+ * Used by move-out: what the family owes right now by the ledger formula
+ * (negative = paid in advance), and their payments total.
+ */
+export async function getAccountBalance(tenancy) {
+  const [bills, payments] = await Promise.all([
+    listBillsOfTenancies([tenancy._id]),
+    Payment.find({ tenancy: tenancy._id }).lean(),
+  ]);
+  return ledgerBalance({
+    openingBalance: tenancy.openingBalance ?? 0,
+    bills: toBillRows(bills),
+    payments: toPaymentRows(payments),
+  });
 }
 
 /**

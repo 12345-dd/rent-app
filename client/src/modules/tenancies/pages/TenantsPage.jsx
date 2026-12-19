@@ -1,4 +1,4 @@
-import { Building2, ChevronRight, Phone, Search, UsersRound } from 'lucide-react';
+import { Building2, ChevronRight, History, Phone, Search, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
@@ -29,6 +29,11 @@ export function TenantsPage() {
           <h1 className="font-display text-3xl font-black text-navy-900">Tenants</h1>
           <p className="mt-1 text-slate-500">
             {isPending ? 'Loading…' : `${tenancies.length} ${tenancies.length === 1 ? 'family' : 'families'} living in your houses`}
+            {' · '}
+            <Link to="/past-tenants" className="inline-flex items-center gap-1 font-bold text-brand-700 hover:underline">
+              <History size={14} aria-hidden="true" />
+              Past tenants
+            </Link>
           </p>
         </div>
         {tenancies.length > 0 && (

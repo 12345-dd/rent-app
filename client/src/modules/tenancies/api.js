@@ -29,3 +29,7 @@ export const getIdProof = (tenantId) =>
 
 /** Rent terms: start date, rent, due day, notice period, starting meter reading, old dues. */
 export const updateTenancy = (id, changes) => api.patch(`/tenancies/${id}`, changes);
+
+/** Notice: record or change it ({ noticeDate, lastDate }), or cancel it. */
+export const giveNotice = (id, body) => api.post(`/tenancies/${id}/notice`, body);
+export const cancelNotice = (id) => api.delete(`/tenancies/${id}/notice`);

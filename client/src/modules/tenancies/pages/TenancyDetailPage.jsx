@@ -1,7 +1,9 @@
 import {
   ArrowLeft,
+  BellRing,
   Briefcase,
   CalendarDays,
+  DoorOpen,
   Eye,
   IdCard,
   MapPin,
@@ -14,7 +16,7 @@ import {
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
-import { formatDay } from '../../../shared/utils/date';
+import { formatDay, todayISO } from '../../../shared/utils/date';
 import { initials } from '../../../shared/utils/initials';
 import { formatRupees } from '../../../shared/utils/money';
 import { ordinal } from '../../../shared/utils/ordinal';
@@ -22,6 +24,8 @@ import { formatPhone } from '../../../shared/utils/phone';
 import { EditTenantDialog } from '../components/EditTenantDialog';
 import { EditTermsDialog } from '../components/EditTermsDialog';
 import { IdProofViewer } from '../components/IdProofViewer';
+import { CancelNoticeDialog, NoticeDialog } from '../components/NoticeDialog';
+import { SettlementCard } from '../components/SettlementCard';
 import { ID_PROOF_LABEL, PAYMENT_MODE_LABEL, TENANCY_STATUS } from '../constants';
 import { useTenancy } from '../queries';
 import { RentAccountCard } from '../../payments';
@@ -32,6 +36,8 @@ export function TenancyDetailPage() {
   const [editing, setEditing] = useState(false);
   const [editingTerms, setEditingTerms] = useState(false);
   const [viewingId, setViewingId] = useState(false);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   if (isPending) return <div className="h-64 animate-pulse rounded-2xl bg-navy-900/10" />;
   if (error) {
@@ -47,11 +53,20 @@ export function TenancyDetailPage() {
 
   return (
     <section className="space-y-5">
-      <BackLink house={house} />
+      <BackLink house={tenancy.status === 'closed' ? null : house} closed={tenancy.status === 'closed'} />
 
-      <TenancyHeader tenancy={tenancy} onEdit={() => setEditing(true)} />
+      <TenancyHeader tenancy={tenancy} onEdit={() => setEditing(true)} onNotice={() => setNoticeOpen(true)} />
 
-      <RentAccountCard tenancyId={tenancy._id} familyName={`${tenant.name} · ${room.name}, ${house.name}`} />
+      {tenancy.status === 'notice' && (
+        <NoticeBanner tenancy={tenancy} onChange={() => setNoticeOpen(true)} onCancel={() => setCancelOpen(true)} />
+      )}
+      {tenancy.status === 'closed' && <SettlementCard tenancy={tenancy} />}
+
+      <RentAccountCard
+        tenancyId={tenancy._id}
+        familyName={`${tenant.name} · ${room.name}, ${house.name}`}
+        settlement={tenancy.settlement}
+      />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card
@@ -168,11 +183,66 @@ export function TenancyDetailPage() {
       {editing && <EditTenantDialog open onClose={() => setEditing(false)} tenant={tenant} />}
       {editingTerms && <EditTermsDialog open onClose={() => setEditingTerms(false)} tenancy={tenancy} />}
       <IdProofViewer open={viewingId} onClose={() => setViewingId(false)} tenant={tenant} />
+      {noticeOpen && <NoticeDialog open onClose={() => setNoticeOpen(false)} tenancy={tenancy} />}
+      {cancelOpen && <CancelNoticeDialog open onClose={() => setCancelOpen(false)} tenancy={tenancy} />}
     </section>
   );
 }
 
-function TenancyHeader({ tenancy, onEdit }) {
+/** On notice: when they leave, with Move out / Change / Cancel. */
+function NoticeBanner({ tenancy, onChange, onCancel }) {
+  const lastDay = tenancy.lastDate.slice(0, 10);
+  const today = todayISO();
+  const daysLeft = Math.round((Date.parse(lastDay) - Date.parse(today)) / 86_400_000);
+  const when =
+    daysLeft > 1 ? `in ${daysLeft} days` : daysLeft === 1 ? 'tomorrow' : daysLeft === 0 ? 'today' : `${-daysLeft} days ago`;
+
+  return (
+    <section className="rounded-2xl bg-orange-50 p-4 ring-1 ring-orange-200 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-500 text-white">
+            <BellRing size={20} aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-lg font-black text-orange-950">
+              Leaving on {formatDay(tenancy.lastDate)} <span className="font-semibold text-orange-800">({when})</span>
+            </p>
+            <p className="text-sm text-orange-900">
+              Notice given on {formatDay(tenancy.noticeDate)}.{' '}
+              {daysLeft < 0 ? 'Their last day has passed: move them out to settle the deposit.' : 'Move them out on the day they leave.'}
+            </p>
+          </div>
+        </div>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <Link
+            to={`/tenants/${tenancy._id}/move-out`}
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 text-sm font-bold text-white hover:bg-navy-950 sm:flex-none"
+          >
+            <DoorOpen size={16} aria-hidden="true" />
+            Move out
+          </Link>
+          <button
+            type="button"
+            onClick={onChange}
+            className="inline-flex min-h-11 items-center rounded-lg bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-orange-200 hover:bg-orange-100"
+          >
+            Change dates
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-bold text-orange-800 hover:bg-orange-100"
+          >
+            Cancel notice
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TenancyHeader({ tenancy, onEdit, onNotice }) {
   const { tenant, room, house } = tenancy;
   const status = TENANCY_STATUS[tenancy.status];
   const people = tenant.members.length + 1;
@@ -219,12 +289,32 @@ function TenancyHeader({ tenancy, onEdit }) {
           <Pencil size={16} aria-hidden="true" />
           Edit details
         </button>
+        {tenancy.status === 'active' && (
+          <>
+            <button
+              type="button"
+              onClick={onNotice}
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-white/10 px-4 font-bold ring-1 ring-white/20 transition hover:bg-white/20"
+            >
+              <BellRing size={16} aria-hidden="true" />
+              Give notice
+            </button>
+            <Link
+              to={`/tenants/${tenancy._id}/move-out`}
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-white/10 px-4 font-bold ring-1 ring-white/20 transition hover:bg-white/20"
+            >
+              <DoorOpen size={16} aria-hidden="true" />
+              Move out
+            </Link>
+          </>
+        )}
       </div>
 
-      <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+      <dl className={`mt-5 grid grid-cols-2 gap-2 sm:gap-3 ${tenancy.status === 'closed' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <Stat label="Rent" value={formatRupees(tenancy.rent)} />
         <Stat label="Deposit" value={tenancy.deposit.amount ? formatRupees(tenancy.deposit.amount) : '—'} />
         <Stat label={tenancy.isExisting ? 'App start' : 'Moved in'} value={formatDay(tenancy.startDate, 'D MMM YY')} />
+        {tenancy.status === 'closed' && <Stat label="Moved out" value={formatDay(tenancy.lastDate, 'D MMM YY')} />}
       </dl>
     </header>
   );
@@ -284,7 +374,15 @@ function Person({ name, detail }) {
   );
 }
 
-function BackLink({ house }) {
+function BackLink({ house, closed }) {
+  if (closed) {
+    return (
+      <Link to="/past-tenants" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-navy-900">
+        <ArrowLeft size={16} aria-hidden="true" />
+        Past tenants
+      </Link>
+    );
+  }
   return (
     <Link
       to={house ? `/houses/${house._id}` : '/tenants'}

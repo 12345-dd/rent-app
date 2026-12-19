@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, CalendarClock, FileText, Landmark, Plus, Trash2, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CalendarClock, FileText, HandCoins, Landmark, Plus, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
@@ -17,8 +17,11 @@ const SHOWN_AT_FIRST = 8;
  * A family's rent account on their page: what they owe (worked out from old
  * dues + bills − payments), unpaid bills, the next bill, a "Record payment"
  * button and the statement.
+ *
+ * `settlement` (a family that moved out): read-only. What they owed at the
+ * end was paid from the deposit, shown as the statement's last line.
  */
-export function RentAccountCard({ tenancyId, familyName, canRecord = true }) {
+export function RentAccountCard({ tenancyId, familyName, canRecord = true, settlement = null }) {
   const { data: ledger, isPending, error } = useLedger(tenancyId);
   const [recording, setRecording] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -27,9 +30,24 @@ export function RentAccountCard({ tenancyId, familyName, canRecord = true }) {
   if (isPending) return <div className="h-48 animate-pulse rounded-2xl bg-navy-900/10" />;
   if (error) return <ErrorBox error={error} />;
 
-  const status = describeAccount(ledger);
-  const nextLine = describeNextBill(ledger.next);
-  const rows = showAll ? ledger.statement : ledger.statement.slice(0, SHOWN_AT_FIRST);
+  const settled = Boolean(settlement);
+  const status = settled
+    ? {
+        tone: 'paid',
+        headline: 'Settled at move-out',
+        details: [
+          settlement.refundAmount > 0
+            ? `${formatRupees(settlement.refundAmount)} of the ${formatRupees(settlement.deposit)} deposit was refunded`
+            : `The ${formatRupees(settlement.deposit)} deposit covered what they owed; nothing to refund`,
+        ],
+      }
+    : describeAccount(ledger);
+  const nextLine = settled ? null : describeNextBill(ledger.next);
+  // Newest first: the settlement is the last thing that happened.
+  const statement = settled
+    ? [{ kind: 'settlement', _id: 'settlement', date: settlement.moveOutDate, change: -ledger.balance, balance: 0 }, ...ledger.statement]
+    : ledger.statement;
+  const rows = showAll ? statement : statement.slice(0, SHOWN_AT_FIRST);
 
   return (
     <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-5">
@@ -40,7 +58,7 @@ export function RentAccountCard({ tenancyId, familyName, canRecord = true }) {
           </span>
           Rent account
         </h2>
-        {canRecord && (
+        {canRecord && !settled && (
           <Button variant="accent" size="sm" onClick={() => setRecording(true)}>
             <Plus size={18} aria-hidden="true" />
             Record payment
@@ -63,7 +81,7 @@ export function RentAccountCard({ tenancyId, familyName, canRecord = true }) {
         <Figure label="Total billed" value={formatRupees(ledger.totals.billed)} />
         <Figure label="Total paid" value={formatRupees(ledger.totals.paid)} />
         <Figure
-          label={ledger.balance < 0 ? 'Paid ahead' : 'Balance'}
+          label={settled ? 'Paid from deposit' : ledger.balance < 0 ? 'Paid ahead' : 'Balance'}
           value={formatRupees(Math.abs(ledger.balance))}
           className="col-span-2 sm:col-span-1"
         />
@@ -77,22 +95,27 @@ export function RentAccountCard({ tenancyId, familyName, canRecord = true }) {
       )}
 
       <h3 className="mt-5 mb-1 text-xs font-bold tracking-wider text-slate-400 uppercase">Statement</h3>
-      {ledger.statement.length === 0 ? (
+      {statement.length === 0 ? (
         <p className="py-3 text-sm text-slate-500">No bills or payments yet.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {rows.map((row) => (
-            <StatementRow key={`${row.kind}-${row._id ?? 'opening'}`} row={row} onDelete={() => setDeleting(row)} />
+            <StatementRow
+              key={`${row.kind}-${row._id ?? 'opening'}`}
+              row={row}
+              settled={settled}
+              onDelete={settled ? null : () => setDeleting(row)}
+            />
           ))}
         </ul>
       )}
-      {ledger.statement.length > SHOWN_AT_FIRST && (
+      {statement.length > SHOWN_AT_FIRST && (
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
           className="mt-2 min-h-10 text-sm font-bold text-brand-700 hover:text-brand-800"
         >
-          {showAll ? 'Show fewer' : `Show all ${ledger.statement.length}`}
+          {showAll ? 'Show fewer' : `Show all ${statement.length}`}
         </button>
       )}
 
@@ -119,16 +142,22 @@ function Figure({ label, value, className = '' }) {
   );
 }
 
-/** One line of the statement: old dues, a bill (+) or a payment (−), and the balance after it. */
-function StatementRow({ row, onDelete }) {
-  const isPayment = row.kind === 'payment';
-  const Icon = row.kind === 'opening' ? Landmark : isPayment ? ArrowDownLeft : ArrowUpRight;
+/**
+ * One line of the statement: old dues, a bill (+), a payment (−) or the
+ * deposit settlement (−), and the balance after it.
+ */
+function StatementRow({ row, settled, onDelete }) {
+  const isPayment = row.kind === 'payment' || row.kind === 'settlement';
+  const Icon = row.kind === 'opening' ? Landmark : row.kind === 'settlement' ? HandCoins : isPayment ? ArrowDownLeft : ArrowUpRight;
 
   let title;
   let detail;
   if (row.kind === 'opening') {
     title = row.change > 0 ? 'Old dues' : 'Paid ahead before the app';
     detail = 'From before the app';
+  } else if (row.kind === 'settlement') {
+    title = row.change > 0 ? 'Advance returned at move-out' : 'Paid from the deposit';
+    detail = 'Move-out settlement';
   } else if (isPayment) {
     title = `Payment · ${MODE_LABEL[row.mode]}`;
     detail = [row.note, row.receivedBy && `received by ${row.receivedBy}`].filter(Boolean).join(' · ');
@@ -139,7 +168,7 @@ function StatementRow({ row, onDelete }) {
         {row.label}
       </Link>
     );
-    detail = row.due === 0 ? 'Paid' : row.paid > 0 ? `${formatRupees(row.due)} still due` : `Due ${formatDay(row.dueDate)}`;
+    detail = row.due === 0 ? 'Paid' : settled ? 'Paid from the deposit' : row.paid > 0 ? `${formatRupees(row.due)} still due` : `Due ${formatDay(row.dueDate)}`;
   }
 
   return (
@@ -160,14 +189,18 @@ function StatementRow({ row, onDelete }) {
       </div>
       <div className="shrink-0 text-right">
         <p className={`font-bold ${isPayment ? 'text-emerald-700' : 'text-slate-900'}`}>
-          {isPayment ? '−' : '+'}
+          {row.change < 0 ? '−' : '+'}
           {formatRupees(Math.abs(row.change))}
         </p>
         <p className="text-xs text-slate-500">
-          {row.balance < 0 ? `${formatRupees(-row.balance)} ahead` : `owes ${formatRupees(row.balance)}`}
+          {row.balance < 0
+            ? `${formatRupees(-row.balance)} ahead`
+            : row.kind === 'settlement'
+              ? 'settled'
+              : `owes ${formatRupees(row.balance)}`}
         </p>
       </div>
-      {isPayment && (
+      {row.kind === 'payment' && onDelete && (
         <button
           type="button"
           onClick={onDelete}

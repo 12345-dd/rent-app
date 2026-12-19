@@ -67,6 +67,29 @@ export function rentLine({ rent, period }) {
 }
 
 /**
+ * Rent for part of a rent month, when a family leaves before it is over:
+ * rent × days stayed ÷ days in that rent month, rounded to the paisa.
+ * Left on 20 Jan, month 6 Jan – 5 Feb (31 days): 15 days -> rent × 15/31.
+ * `lastDay` is the last day they stayed (counted).
+ */
+export function partialRentLine({ rent, period, lastDay }) {
+  const days = daysBetween(period.from, lastDay) + 1;
+  const monthDays = daysBetween(period.from, period.next);
+  if (days >= monthDays) return rentLine({ rent, period });
+  return {
+    type: 'rent',
+    label: `Rent for ${periodLabel({ from: period.from, to: lastDay })} (${days} of ${monthDays} days)`,
+    amount: Math.round((rent * days) / monthDays),
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Whole days from one "YYYY-MM-DD" to another. */
+function daysBetween(fromISO, toISO) {
+  return Math.round((Date.parse(`${toISO}T00:00:00Z`) - Date.parse(`${fromISO}T00:00:00Z`)) / DAY_MS);
+}
+
+/**
  * Electricity from a room's own meter: units used × price of one unit.
  * `previous` is null when no earlier reading is known; this reading then
  * only becomes the starting point and nothing is charged.

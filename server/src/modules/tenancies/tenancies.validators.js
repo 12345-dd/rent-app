@@ -231,3 +231,24 @@ export const updateTenancySchema = z
   })
   .partial()
   .refine(notEmpty, 'Nothing to update');
+
+// ---------- Notice ----------
+
+/**
+ * POST /tenancies/:id/notice: the day the family said they will leave, and
+ * optionally their last day. Without a last day the server uses
+ * notice date + notice period. Sending it again changes the notice.
+ */
+export const noticeSchema = z
+  .object({
+    noticeDate: isoDate('Notice date').refine((iso) => iso <= todayISO(), 'The notice date cannot be in the future'),
+    lastDate: isoDate('Last day').optional(),
+  })
+  .refine((v) => !v.lastDate || v.lastDate >= v.noticeDate, {
+    path: ['lastDate'],
+    message: 'The last day cannot be before the notice date',
+  })
+  .refine((v) => !v.lastDate || v.lastDate <= addDaysISO(v.noticeDate, 366), {
+    path: ['lastDate'],
+    message: 'The last day must be within a year of the notice',
+  });

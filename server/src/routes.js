@@ -5,6 +5,7 @@ import { billingRouter, billsRouter } from './modules/billing/index.js';
 import { tenanciesRouter, tenantsRouter } from './modules/tenancies/index.js';
 import { paymentsRouter } from './modules/payments/index.js';
 import { dashboardRouter } from './modules/dashboard/index.js';
+import { moveOutRouter } from './modules/moveout/index.js';
 
 /**
  * Every module's routes are mounted here, under /api.
@@ -22,6 +23,7 @@ router.use(requireAuth);
 router.use('/houses', housesRouter);
 router.use('/rooms', roomsRouter);
 router.use('/tenancies', tenanciesRouter);
+router.use('/tenancies', moveOutRouter); // /:id/settlement-preview, /:id/move-out
 router.use('/tenants', tenantsRouter);
 router.use('/billing', billingRouter);
 router.use('/bills', billsRouter);

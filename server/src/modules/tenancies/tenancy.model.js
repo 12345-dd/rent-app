@@ -29,6 +29,38 @@ const depositSchema = new mongoose.Schema(
   { _id: false },
 );
 
+/**
+ * Written once, at move-out. The numbers are kept as they were on that day,
+ * so the settlement still reads the same later:
+ *   refund = deposit − balance (after the final bills) − deductions
+ */
+const settlementSchema = new mongoose.Schema(
+  {
+    moveOutDate: { type: Date, required: true },
+    finalMeterReading: { type: Number, min: 0, default: null },
+    deposit: { type: Number, required: true, min: 0, validate: wholePaise },
+    // What they owed before the final bills (negative = paid in advance).
+    balanceBefore: { type: Number, required: true, validate: wholePaise },
+    // Total of the final bills made at move-out (last rent, electricity).
+    finalCharges: { type: Number, required: true, min: 0, validate: wholePaise },
+    deductions: [
+      new mongoose.Schema(
+        {
+          reason: { type: String, required: true, trim: true },
+          amount: { type: Number, required: true, min: 1, validate: wholePaise },
+        },
+        { _id: false },
+      ),
+    ],
+    refundAmount: { type: Number, required: true, min: 0, validate: wholePaise },
+    refundMode: { type: String, enum: [...PAYMENT_MODES, null], default: null },
+    refundedOn: { type: Date, default: null },
+    settledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    settledAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const tenancySchema = new mongoose.Schema(
   {
     room: { type: mongoose.Schema.Types.ObjectId, ref: 'Room', required: true, index: true },
@@ -54,7 +86,9 @@ const tenancySchema = new mongoose.Schema(
 
     status: { type: String, enum: TENANCY_STATUSES, default: 'active', index: true },
     noticeDate: { type: Date, default: null },
+    // On notice: the day they plan to leave. Closed: the day they left.
     lastDate: { type: Date, default: null },
+    settlement: { type: settlementSchema, default: null },
 
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },

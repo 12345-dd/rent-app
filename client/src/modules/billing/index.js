@@ -2,3 +2,4 @@
 export { BillingPage } from './pages/BillingPage';
 export { BillPage } from './pages/BillPage';
 export { MissingBillsAlert } from './components/MissingBillsAlert';
+export { ExtraChargesField } from './components/ExtraChargesField';
