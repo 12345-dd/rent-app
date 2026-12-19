@@ -6,4 +6,4 @@
  */
 export { housesRouter, roomsRouter } from './houses.routes.js';
 export { findHouseOrThrow, registerHouseDeleteGuard } from './houses.service.js';
-export { claimVacantRoom, getRoomWithHouse } from './rooms.service.js';
+export { claimVacantRoom, countHousesAndRooms, getRoomWithHouse } from './rooms.service.js';

@@ -9,3 +9,5 @@ import { assertNothingPaidToward } from './payments.service.js';
 registerBillDeleteGuard(assertNothingPaidToward);
 
 export { paymentsRouter } from './payments.routes.js';
+// Used by the dashboard.
+export { listRecentPayments, listRentStatus, sumPaymentsByMonth } from './payments.service.js';

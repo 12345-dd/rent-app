@@ -229,3 +229,32 @@ export async function assertNothingPaidToward(bill) {
     );
   }
 }
+
+/** Dashboard: money received in each month from `fromMonth` to `toMonth` (by payment date). */
+export async function sumPaymentsByMonth(fromMonth, toMonth) {
+  const rows = await Payment.aggregate([
+    { $match: { paidOn: { $gte: isoToDate(`${fromMonth}-01`), $lt: isoToDate(`${addMonths(toMonth, 1)}-01`) } } },
+    { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$paidOn' } }, total: { $sum: '$amount' }, count: { $sum: 1 } } },
+  ]);
+  return rows.map((row) => ({ month: row._id, total: row.total, count: row.count }));
+}
+
+/** Dashboard: the latest payments, newest first. */
+export async function listRecentPayments(limit = 5) {
+  const payments = await Payment.find()
+    .sort({ paidOn: -1, createdAt: -1 })
+    .limit(limit)
+    .populate({ path: 'tenancy', select: 'tenant room', populate: [{ path: 'tenant', select: 'name' }, { path: 'room', select: 'name' }] })
+    .populate({ path: 'house', select: 'name' })
+    .lean();
+  return payments.map((p) => ({
+    _id: p._id,
+    tenancy: p.tenancy?._id,
+    tenant: p.tenancy?.tenant?.name ?? '—',
+    room: p.tenancy?.room?.name ?? '',
+    house: p.house?.name ?? '',
+    amount: p.amount,
+    paidOn: dateToISO(p.paidOn),
+    mode: p.mode,
+  }));
+}

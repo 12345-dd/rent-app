@@ -383,3 +383,15 @@ export function listBillsOfTenancies(tenancyIds) {
     .sort({ month: 1 })
     .lean();
 }
+
+/**
+ * Dashboard: bills due in each month from `fromMonth` to `toMonth` (by due
+ * date: the month the money should come in), e.g. [{ month: '2026-12', total, count }].
+ */
+export async function sumBillsDueByMonth(fromMonth, toMonth) {
+  const rows = await Bill.aggregate([
+    { $match: { dueDate: { $gte: isoToDate(`${fromMonth}-01`), $lt: isoToDate(`${addMonths(toMonth, 1)}-01`) } } },
+    { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$dueDate' } }, total: { $sum: '$total' }, count: { $sum: 1 } } },
+  ]);
+  return rows.map((row) => ({ month: row._id, total: row.total, count: row.count }));
+}

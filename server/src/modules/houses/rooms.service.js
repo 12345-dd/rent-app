@@ -1,6 +1,7 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { toMatchKey } from '../../shared/utils/text.js';
 import { findHouseOrThrow } from './houses.service.js';
+import { House } from './house.model.js';
 import { Room } from './room.model.js';
 
 async function saveRoom(room) {
@@ -74,4 +75,17 @@ export async function updateRoom(id, changes) {
   room.set(changes);
   if (changes.name) room.nameKey = toMatchKey(changes.name);
   return saveRoom(room);
+}
+
+/** Dashboard: how many houses and rooms, and rooms by status (vacant / occupied / notice). */
+export async function countHousesAndRooms() {
+  const [houses, byStatus] = await Promise.all([
+    House.countDocuments(),
+    Room.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+  ]);
+  const count = (status) => byStatus.find((row) => row._id === status)?.count ?? 0;
+  return {
+    houses,
+    rooms: { total: byStatus.reduce((s, row) => s + row.count, 0), vacant: count('vacant'), occupied: count('occupied') + count('notice') },
+  };
 }

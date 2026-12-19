@@ -77,3 +77,15 @@ export function rupeesInWords(paise) {
   const words = `Rupees ${numberInWords(rupees)}`;
   return rest ? `${words} and ${twoDigits(rest)} Paise Only` : `${words} Only`;
 }
+
+const compactFormatter = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+/** Short amounts for chart axes: 1250000 paise -> "₹12.5K", 15000000 -> "₹1.5L". */
+export function formatRupeesShort(paise) {
+  return compactFormatter.format(paise / 100);
+}

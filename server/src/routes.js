@@ -4,6 +4,7 @@ import { housesRouter, roomsRouter } from './modules/houses/index.js';
 import { billingRouter, billsRouter } from './modules/billing/index.js';
 import { tenanciesRouter, tenantsRouter } from './modules/tenancies/index.js';
 import { paymentsRouter } from './modules/payments/index.js';
+import { dashboardRouter } from './modules/dashboard/index.js';
 
 /**
  * Every module's routes are mounted here, under /api.
@@ -25,5 +26,6 @@ router.use('/tenants', tenantsRouter);
 router.use('/billing', billingRouter);
 router.use('/bills', billsRouter);
 router.use('/payments', paymentsRouter);
+router.use('/dashboard', dashboardRouter);
 
 export default router;
