@@ -1,5 +1,5 @@
 import { User } from './user.model.js';
-import { verifyToken } from './auth.service.js';
+import { allowedUserName, verifyToken } from './auth.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
 
 /**
@@ -10,6 +10,7 @@ import { AppError } from '../../shared/errors/AppError.js';
  * We also look the user up in the database, not only trust the token, so that
  * deleting a user locks them out immediately even if their token has not
  * expired. With two users this extra query costs nothing noticeable.
+ * Removing a name from APP_USERS (and restarting) locks that person out the same way.
  */
 export async function requireAuth(req, _res, next) {
   const header = req.get('authorization') ?? '';
@@ -23,6 +24,9 @@ export async function requireAuth(req, _res, next) {
   const user = await User.findById(payload.sub).lean();
   if (!user) {
     throw AppError.unauthorized('This account no longer exists');
+  }
+  if (!allowedUserName(user.name)) {
+    throw AppError.unauthorized('You no longer have access to this app');
   }
 
   req.user = { id: user._id, name: user.name };

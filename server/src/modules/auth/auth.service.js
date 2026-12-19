@@ -17,6 +17,15 @@ function isAppPassword(candidate) {
   return timingSafeEqual(a, b);
 }
 
+/**
+ * The allowed spelling of this name from APP_USERS, or null if this person
+ * may not use the app. Matching ignores capitals and extra spaces.
+ */
+export function allowedUserName(name) {
+  const key = toMatchKey(name);
+  return env.APP_USERS.find((allowed) => toMatchKey(allowed) === key) ?? null;
+}
+
 export function signToken(user) {
   return jwt.sign({ sub: user._id.toString(), name: user.name }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN,
@@ -59,14 +68,17 @@ export async function listPeople() {
 
 /**
  * Logs in with a name + the shared password and returns { token, user }.
- * A name used for the first time creates that person. The password is checked
- * first, so a wrong password never creates anyone.
+ * Only the names in APP_USERS can log in. A wrong name and a wrong password
+ * get the same message, so a guesser can't tell which names are allowed.
+ * Nobody is created unless both are right.
  */
 export async function login({ name, password }) {
-  if (!isAppPassword(password)) {
-    throw AppError.unauthorized('Wrong password');
+  const allowedName = allowedUserName(name);
+  if (!isAppPassword(password) || !allowedName) {
+    throw AppError.unauthorized('Wrong name or password');
   }
 
-  const user = await findOrCreatePerson(name);
+  // Saved with the spelling from APP_USERS, e.g. "papa" is shown as "Papa".
+  const user = await findOrCreatePerson(allowedName);
   return { token: signToken(user), user: user.toJSON() };
 }

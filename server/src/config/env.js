@@ -16,6 +16,31 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('7d'),
   // The one password everyone in the family uses to log in.
   APP_PASSWORD: z.string().min(5, 'APP_PASSWORD must be at least 5 characters long'),
+  // The only people who can log in, comma separated: "Mayur, Papa, Aai, Dada".
+  APP_USERS: z
+    .string({ error: 'APP_USERS is required: the names that can log in, comma separated' })
+    .transform((text) =>
+      text
+        .split(',')
+        .map((name) => name.trim().replace(/\s+/g, ' '))
+        .filter(Boolean),
+    )
+    .pipe(
+      z
+        .array(
+          z
+            .string()
+            .min(2, 'each name needs at least 2 letters')
+            .max(40, 'each name can be at most 40 characters')
+            .regex(/^[\p{L}\p{M} .'-]+$/u, 'names can only contain letters and spaces'),
+        )
+        .min(1, 'add at least one name')
+        .max(4, 'at most 4 people can use the app')
+        .refine(
+          (names) => new Set(names.map((n) => n.toLowerCase())).size === names.length,
+          'a name is listed twice',
+        ),
+    ),
   CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
   // Private folder for ID proof photos, relative to the server folder. Never served publicly.
   UPLOAD_DIR: z.string().min(1).default('uploads'),

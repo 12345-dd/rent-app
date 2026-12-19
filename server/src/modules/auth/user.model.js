@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 
 /**
- * A person who uses the app. There is no per-user password: everyone logs in
- * with their name + the shared APP_PASSWORD. Users exist so that money records
+ * A person who uses the app or received money. There is no per-user password:
+ * the people listed in APP_USERS log in with their name + the shared APP_PASSWORD. Users exist so that money records
  * can say who did what (receivedBy / enteredBy / createdBy).
  */
 const userSchema = new mongoose.Schema(

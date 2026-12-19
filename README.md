@@ -68,7 +68,7 @@ accounts. Built with MongoDB, Express, React and Node.js (MERN).
 # 1. Server
 cd server
 npm install
-cp .env.example .env      # then edit .env: set JWT_SECRET and APP_PASSWORD
+cp .env.example .env      # then edit .env: set JWT_SECRET, APP_PASSWORD and APP_USERS
 npm run dev               # API on http://localhost:5000
 
 # 2. Client (second terminal)
@@ -88,10 +88,15 @@ git-ignored and must never be committed.
 
 ## Logging in
 
-There is no sign-up and no per-person password. Everyone types **their name** and the shared
-**APP_PASSWORD** from `server/.env`. The first time a name is used, that person is created, so
-records can show who received a payment or entered a reading. Names are matched ignoring
-capital letters and extra spaces ("papa" and "Papa" are the same person).
+There is no sign-up and no per-person password. Only the people listed in **APP_USERS**
+in `server/.env` (at most 4) can log in: they type **their name** and the shared
+**APP_PASSWORD**. Any other name gets "Wrong name or password", the same message as a wrong
+password, so nobody can guess which names are allowed. Names are matched ignoring capital
+letters and extra spaces ("papa" and "Papa" are the same person). Removing a name from
+APP_USERS and restarting the server locks that person out at once, even if they are logged in.
+
+"Received by" on a payment can still be any name (for example someone who never logs in);
+that does not let them log in.
 
 ## Tests
 
