@@ -19,7 +19,23 @@ function Tile({ icon: Icon, tone, label, value, children }) {
   );
 }
 
-/** The four key figures: rooms, rent due this month, collected this month, still owed. */
+/** "₹19,449.94 paid · ₹1,500 from deposit · ₹0 unpaid" under "Billed for December". */
+function BilledDetail({ thisMonth }) {
+  const { paid = 0, fromDeposit = 0, unpaid = 0 } = thisMonth.billsPaid ?? {};
+  return (
+    <>
+      <span className="block font-semibold text-emerald-700">{formatRupees(paid)} paid</span>
+      {fromDeposit > 0 && <span className="block">{formatRupees(fromDeposit)} from deposit</span>}
+      {unpaid > 0 ? (
+        <span className="block font-semibold text-red-700">{formatRupees(unpaid)} unpaid</span>
+      ) : (
+        <span className="block">{plural(thisMonth.bills, 'bill')}, all settled</span>
+      )}
+    </>
+  );
+}
+
+/** The four key figures: rooms, billed this month (and how much is paid), collected this month, still owed. */
 export function StatTiles({ data }) {
   const { rooms, families, thisMonth, owed, month } = data;
   // Share of this month's bills already paid. Payments can be for older bills
@@ -33,8 +49,9 @@ export function StatTiles({ data }) {
         {families.onNotice > 0 && ` · ${families.onNotice} on notice`}
       </Tile>
 
-      <Tile icon={CalendarClock} tone="bg-amber-50 text-amber-700" label={`Due in ${monthName(month)}`} value={formatRupees(thisMonth.due)}>
-        {thisMonth.bills > 0 ? plural(thisMonth.bills, 'bill') : 'No bills due yet'}
+      {/* Bills due this month (by due date), and how much of them is paid. */}
+      <Tile icon={CalendarClock} tone="bg-amber-50 text-amber-700" label={`Billed for ${monthName(month)}`} value={formatRupees(thisMonth.due)}>
+        {thisMonth.bills > 0 ? <BilledDetail thisMonth={thisMonth} /> : 'No bills due yet'}
       </Tile>
 
       <Tile icon={HandCoins} tone="bg-emerald-50 text-emerald-700" label={`Collected in ${monthName(month)}`} value={formatRupees(thisMonth.collected)}>
