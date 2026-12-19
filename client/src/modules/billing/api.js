@@ -8,3 +8,4 @@ export const generateBills = (body) => api.post('/billing/generate', body);
 export const getBills = (month, house) => api.get('/bills', { params: { month, house } });
 export const getBill = (id) => api.get(`/bills/${id}`);
 export const getOverdue = () => api.get('/billing/overdue');
+export const deleteBill = (id) => api.delete(`/bills/${id}`);

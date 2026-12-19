@@ -17,3 +17,4 @@ export const billsRouter = Router();
 
 billsRouter.get('/', validate(listBillsQuery, 'query'), controller.list);
 billsRouter.get('/:id', validate(idParams, 'params'), controller.get);
+billsRouter.delete('/:id', validate(idParams, 'params'), controller.remove);

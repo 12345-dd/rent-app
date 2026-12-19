@@ -1,4 +1,5 @@
 import {
+  addDaysISO,
   addMonths,
   daysInMonth,
   monthLabel,
@@ -17,36 +18,52 @@ import { formatRupees } from '../../shared/utils/money.js';
 
 /**
  * First month a tenancy can be billed for: the month of the start date.
- *  - New tenant: pro-rated if they move in after the 1st (see rentLine).
- *  - Existing tenant: full rent for the start month. Their meter reading is the
- *    one from the start of that month. Anything owed from earlier months is in
- *    the opening balance, so the past is never billed again.
- * Rent is paid in arrears: the December bill is paid in January (see dueDateISO).
+ * Existing tenant: anything owed from before is in the opening balance, so the
+ * past is never billed again.
  */
 export function firstBillableMonth({ startISO }) {
   return monthOfISO(startISO);
 }
 
+/** Day `day` of `month`, or its last day if shorter: ("2027-02", 31) -> "2027-02-28". */
+function dayOf(month, day) {
+  return `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`;
+}
+
 /**
- * The rent line for `month`. Only a new tenant's first month is pro-rated:
- * moving in on the 10th of a 31-day month means paying for 22 of 31 days.
- * Rounded to the nearest paisa.
+ * The rent month a bill covers. A family's month runs from the day they
+ * moved in: someone who joined on 6 November has months 6 Nov – 5 Dec,
+ * 6 Dec – 5 Jan, and so on. The bill for "November" is that first one.
+ * Starting on the 1st gives plain calendar months.
+ *
+ * @returns {{ from: string, to: string, next: string }} `next` is the day
+ *   after `to`: the day the month is complete and its bill can be made.
  */
-export function rentLine({ rent, isExisting, startISO, month }) {
-  const days = daysInMonth(month);
-  const startDay = Number(startISO.slice(8, 10));
-  const isFirstPartialMonth = !isExisting && monthOfISO(startISO) === month && startDay > 1;
+export function billingPeriod({ startISO, month }) {
+  const day = Number(startISO.slice(8, 10));
+  const from = dayOf(month, day);
+  const next = dayOf(addMonths(month, 1), day);
+  return { from, to: addDaysISO(next, -1), next };
+}
 
-  if (!isFirstPartialMonth) {
-    return { type: 'rent', label: `Rent for ${monthLabel(month)}`, amount: rent };
-  }
+/** "2026-11-06" -> "6 Nov 2026" (or "6 Nov" without the year). */
+export function shortDay(iso, withYear = true) {
+  const text = `${Number(iso.slice(8, 10))} ${shortMonthLabel(iso.slice(0, 7))}`;
+  return withYear ? `${text} ${iso.slice(0, 4)}` : text;
+}
 
-  const daysStayed = days - startDay + 1;
-  return {
-    type: 'rent',
-    label: `Rent for ${startDay}–${days} ${shortMonthLabel(month)} (${daysStayed} of ${days} days)`,
-    amount: Math.round((rent * daysStayed) / days),
-  };
+/** "6 Nov – 5 Dec 2026", or "November 2026" for a whole calendar month. */
+export function periodLabel({ from, to }) {
+  if (from.endsWith('-01') && to === dayOf(from.slice(0, 7), 31)) return monthLabel(from.slice(0, 7));
+  return `${shortDay(from, false)} – ${shortDay(to)}`;
+}
+
+/**
+ * The rent line: always the full monthly rent, because a bill always covers
+ * one whole rent month (see billingPeriod). Nothing is pro-rated.
+ */
+export function rentLine({ rent, period }) {
+  return { type: 'rent', label: `Rent for ${periodLabel(period)}`, amount: rent };
 }
 
 /**
@@ -127,12 +144,14 @@ export function billTotal(lines) {
 }
 
 /**
- * Rent is paid in arrears, so a month's bill is due in the NEXT month:
- * ("2026-12", 5) -> "2027-01-05". Never before the stay starts (a safety net).
+ * Rent is paid after the rent month is complete, on the due day of the next
+ * calendar month: ("2026-11", 6) -> "2026-12-06". Never before the rent month
+ * is complete: joined 25 Nov, due day 5 -> due 25 Dec, not 5 Dec.
  */
 export function dueDateISO(month, dueDay, startISO) {
   const due = `${addMonths(month, 1)}-${String(dueDay).padStart(2, '0')}`;
-  return startISO && startISO > due ? startISO : due;
+  const { next } = billingPeriod({ startISO, month });
+  return next > due ? next : due;
 }
 
 /**

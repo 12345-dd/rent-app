@@ -25,3 +25,7 @@ export async function get(req, res) {
 export async function overdue(_req, res) {
   res.json({ success: true, data: await service.listMissingBills() });
 }
+
+export async function remove(req, res) {
+  res.json({ success: true, data: await service.deleteBill(req.params.id) });
+}

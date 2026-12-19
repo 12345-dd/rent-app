@@ -32,7 +32,9 @@ import {
 } from '../components/TenantFields';
 import {
   BALANCE_OPTIONS,
+  DUE_DAY_OPTIONS,
   ID_PROOF_LABEL,
+  NOTICE_OPTIONS,
   PAYMENT_MODE_LABEL,
   PAYMENT_MODE_OPTIONS,
   TENANT_KIND_OPTIONS,
@@ -65,14 +67,6 @@ const STEPS = [
 ];
 const LAST_STEP = STEPS.length - 1;
 
-const DUE_DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({
-  value: String(i + 1),
-  label: `${ordinal(i + 1)} of every month`,
-}));
-const NOTICE_OPTIONS = [0, 15, 30, 45, 60, 90].map((days) => ({
-  value: String(days),
-  label: days === 0 ? 'No notice needed' : `${days} days`,
-}));
 
 export function MoveInPage() {
   const { houseId, roomId } = useParams();
@@ -142,8 +136,18 @@ function MoveInForm({ house, room }) {
     clearErrors,
     subscribe,
     getFieldState,
+    setValue,
     formState: { errors },
   } = useForm({ resolver: zodResolver(schema), defaultValues: moveInDefaults(room) });
+
+  // A family's rent month runs from the day they move in (joined 6 Nov -> pays on 6 Dec),
+  // so the due day follows the start date, unless someone picked a due day by hand.
+  const startDateField = register('startDate', {
+    onChange: (event) => {
+      const day = Number(String(event.target.value).slice(8, 10));
+      if (day && !getFieldState('dueDay').isDirty) setValue('dueDay', String(Math.min(day, 28)));
+    },
+  });
 
   // When "Next" finds a mistake, re-check that field as it is corrected, so
   // the red message goes away while typing. (By default React Hook Form only
@@ -264,6 +268,7 @@ function MoveInForm({ house, room }) {
           {step === 3 && (
             <TermsStep
               register={register}
+              startDateField={startDateField}
               control={control}
               errors={errors}
               isExisting={isExisting}
@@ -352,7 +357,7 @@ function Stepper({ step, onStepClick }) {
   );
 }
 
-function TermsStep({ register, control, errors, isExisting, hasSubmeter }) {
+function TermsStep({ register, startDateField, control, errors, isExisting, hasSubmeter }) {
   const [depositAmount, balanceKind] = useWatch({ control, name: ['depositAmount', 'balanceKind'] });
   const today = todayISO();
   const depositPaid = (parseRupees(depositAmount || '0') ?? 0) > 0;
@@ -364,8 +369,8 @@ function TermsStep({ register, control, errors, isExisting, hasSubmeter }) {
           title="Dates"
           hint={
             isExisting
-              ? 'The first bill is for the month of this date, at full rent. Rent is paid in arrears: that month is paid next month.'
-              : 'If they move in mid-month, the first month’s rent is charged only for the days they stay.'
+              ? 'Rent months run from this date (from the 1st: whole calendar months). Each month is paid after it is complete.'
+              : 'Rent months run from the move-in day, always at full rent: moving in on 6 Nov, they pay on 6 Dec for 6 Nov – 5 Dec.'
           }
         />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -387,7 +392,7 @@ function TermsStep({ register, control, errors, isExisting, hasSubmeter }) {
             min={isExisting ? addDaysISO(today, -31) : today}
             max={isExisting ? today : addDaysISO(today, 90)}
             error={errors.startDate?.message}
-            {...register('startDate')}
+            {...startDateField}
           />
         </div>
       </div>

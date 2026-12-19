@@ -59,3 +59,20 @@ export function useIdProofFile(tenantId, uploadedAt, enabled) {
     gcTime: 0,
   });
 }
+
+/**
+ * Rent terms change what the billing screens show (rent, rent month, due
+ * date), so those are refreshed too, along with the rooms grid.
+ */
+export function useUpdateTenancy(tenancyId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (changes) => tenanciesApi.updateTenancy(tenancyId, changes),
+    onSuccess: (tenancy) => {
+      queryClient.setQueryData(tenancyKeys.detail(tenancyId), tenancy);
+      queryClient.invalidateQueries({ queryKey: tenancyKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['houses'] });
+      queryClient.invalidateQueries({ queryKey: ['billing'] });
+    },
+  });
+}

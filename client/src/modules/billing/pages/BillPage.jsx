@@ -1,13 +1,15 @@
 import dayjs from 'dayjs';
-import { ArrowLeft, Printer } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { ArrowLeft, Printer, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
+import { Modal } from '../../../shared/ui/Modal';
 import { formatDay, formatMonth } from '../../../shared/utils/date';
 import { formatRupees, rupeesInWords } from '../../../shared/utils/money';
 import { formatPhone } from '../../../shared/utils/phone';
 import { floorLabel } from '../../houses';
-import { useBill } from '../queries';
+import { useBill, useDeleteBill } from '../queries';
 
 /** Bill No. 7 -> "0007". Bills made before numbering have none. */
 const billNo = (number) => (number ? String(number).padStart(4, '0') : '—');
@@ -20,6 +22,7 @@ const billNo = (number) => (number ? String(number).padStart(4, '0') : '—');
 export function BillPage() {
   const { billId } = useParams();
   const { data: bill, isPending, error } = useBill(billId);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (isPending) return <div className="mx-auto h-[36rem] max-w-3xl animate-pulse rounded-2xl bg-navy-900/10" />;
   if (error) {
@@ -35,13 +38,20 @@ export function BillPage() {
     <section className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <BackLink month={bill.month} house={bill.house?._id} />
-        <Button variant="accent" size="sm" onClick={() => window.print()}>
-          <Printer size={18} aria-hidden="true" />
-          Print / Save as PDF
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(true)}>
+            <Trash2 size={18} aria-hidden="true" />
+            Delete bill
+          </Button>
+          <Button variant="accent" size="sm" onClick={() => window.print()}>
+            <Printer size={18} aria-hidden="true" />
+            Print / Save as PDF
+          </Button>
+        </div>
       </div>
 
       <BillSheet bill={bill} />
+      {confirmDelete && <DeleteBillDialog bill={bill} onClose={() => setConfirmDelete(false)} />}
     </section>
   );
 }
@@ -157,5 +167,47 @@ function BillSheet({ bill }) {
         </footer>
       </div>
     </article>
+  );
+}
+
+/** "Delete this bill?" with what it removes; then back to billing for that house and month. */
+function DeleteBillDialog({ bill, onClose }) {
+  const navigate = useNavigate();
+  const remove = useDeleteBill();
+  const sharedElectricity = bill.lines.some((line) => line.type === 'electricity' && line.label.includes('share'));
+
+  const onDelete = () =>
+    remove.mutate(bill._id, {
+      onSuccess: () => navigate(`/billing?month=${bill.month}&house=${bill.house?._id ?? ''}`, { replace: true }),
+    });
+
+  return (
+    <Modal open onClose={onClose} title="Delete this bill?">
+      <div className="space-y-4">
+        <ErrorBox error={remove.error} />
+        <p className="text-slate-700">
+          The {formatMonth(bill.month)} bill of <span className="font-bold">{bill.tenancy?.tenant?.name}</span> (
+          {formatRupees(bill.total)}) will be deleted, with its meter reading. You can make it again from Billing.
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
+          <li>Only a family's newest bill can be deleted.</li>
+          {sharedElectricity && (
+            <li>
+              The shared electricity bill was split with the other families. To split it again, delete their{' '}
+              {formatMonth(bill.month)} bills too.
+            </li>
+          )}
+        </ul>
+        <div className="flex gap-3 border-t border-slate-100 pt-4">
+          <Button variant="secondary" onClick={onClose} disabled={remove.isPending}>
+            Cancel
+          </Button>
+          <Button variant="danger" className="flex-1" onClick={onDelete} loading={remove.isPending}>
+            <Trash2 size={18} aria-hidden="true" />
+            Delete bill
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

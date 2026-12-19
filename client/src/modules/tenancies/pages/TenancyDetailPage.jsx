@@ -20,6 +20,7 @@ import { formatRupees } from '../../../shared/utils/money';
 import { ordinal } from '../../../shared/utils/ordinal';
 import { formatPhone } from '../../../shared/utils/phone';
 import { EditTenantDialog } from '../components/EditTenantDialog';
+import { EditTermsDialog } from '../components/EditTermsDialog';
 import { IdProofViewer } from '../components/IdProofViewer';
 import { ID_PROOF_LABEL, PAYMENT_MODE_LABEL, TENANCY_STATUS } from '../constants';
 import { useTenancy } from '../queries';
@@ -28,6 +29,7 @@ export function TenancyDetailPage() {
   const { tenancyId } = useParams();
   const { data: tenancy, isPending, error } = useTenancy(tenancyId);
   const [editing, setEditing] = useState(false);
+  const [editingTerms, setEditingTerms] = useState(false);
   const [viewingId, setViewingId] = useState(false);
 
   if (isPending) return <div className="h-64 animate-pulse rounded-2xl bg-navy-900/10" />;
@@ -49,7 +51,22 @@ export function TenancyDetailPage() {
       <TenancyHeader tenancy={tenancy} onEdit={() => setEditing(true)} />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Card title="Rent & deposit" icon={CalendarDays}>
+        <Card
+          title="Rent & deposit"
+          icon={CalendarDays}
+          action={
+            tenancy.status !== 'closed' && (
+              <button
+                type="button"
+                onClick={() => setEditingTerms(true)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-bold text-brand-700 hover:bg-brand-50"
+              >
+                <Pencil size={14} aria-hidden="true" />
+                Edit
+              </button>
+            )
+          }
+        >
           <dl className="divide-y divide-slate-100">
             <Row label="Room" value={`${room.name} · ${house.name}`} />
             {tenancy.isExisting && tenancy.originalMoveInDate && (
@@ -146,6 +163,7 @@ export function TenancyDetailPage() {
       </p>
 
       {editing && <EditTenantDialog open onClose={() => setEditing(false)} tenant={tenant} />}
+      {editingTerms && <EditTermsDialog open onClose={() => setEditingTerms(false)} tenancy={tenancy} />}
       <IdProofViewer open={viewingId} onClose={() => setViewingId(false)} tenant={tenant} />
     </section>
   );

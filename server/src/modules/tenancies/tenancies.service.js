@@ -3,7 +3,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { detectFileType } from '../../shared/http/upload.js';
 import { deleteFile, openFile, saveFile } from '../../shared/storage/privateFiles.js';
-import { isoToDate } from '../../shared/utils/date.js';
+import { dateToISO, isoToDate, todayISO } from '../../shared/utils/date.js';
 import { claimVacantRoom, getRoomWithHouse } from '../houses/index.js';
 import { Tenancy } from './tenancy.model.js';
 import { Tenant } from './tenant.model.js';
@@ -211,4 +211,57 @@ export function listOpenTenancies() {
     .populate({ path: 'tenant', select: 'name' })
     .populate({ path: 'room', select: 'name floor' })
     .populate({ path: 'house', select: 'name' });
+}
+
+// Checks other modules add before a tenancy's start may move, so this module
+// doesn't need to know about them (billing adds "no bills yet").
+const startChangeGuards = [];
+
+/** Billing registers here: `guard(tenancyId)` throws if the start can't move any more. */
+export function registerTenancyStartGuard(guard) {
+  startChangeGuards.push(guard);
+}
+
+/**
+ * PATCH /api/tenancies/:id: change rent, due day, notice period, start date,
+ * starting meter reading or old dues.
+ *
+ * Rent, due day and notice period apply to bills made from now on; bills
+ * already made keep their amounts. The start date and starting meter reading
+ * decide what the first bill covers, so they can change only while the family
+ * has no bills (otherwise the old bills would cover the wrong dates).
+ */
+export async function updateTenancy(id, changes) {
+  const tenancy = await Tenancy.findById(id).populate({ path: 'house', select: 'electricityType' });
+  if (!tenancy) throw AppError.notFound('Tenancy not found');
+  if (tenancy.status === 'closed') throw AppError.conflict('This family has moved out; its terms can no longer change');
+
+  if (changes.startDate !== undefined) {
+    if (tenancy.isExisting && changes.startDate > todayISO()) {
+      throw AppError.badRequest('The app start date cannot be in the future');
+    }
+    if (tenancy.originalMoveInDate && changes.startDate < dateToISO(tenancy.originalMoveInDate)) {
+      throw AppError.badRequest('The app start date cannot be before the day they first moved in');
+    }
+  }
+  if (changes.openingBalance !== undefined && !tenancy.isExisting) {
+    throw AppError.badRequest('Old dues are only for families who lived here before the app');
+  }
+  if (changes.startMeterReading !== undefined) {
+    if (tenancy.house.electricityType !== 'submeter') throw AppError.badRequest('This house has no room meters');
+    if (changes.startMeterReading === null) throw AppError.badRequest('Enter the starting meter reading');
+  }
+
+  const movesStart =
+    (changes.startDate !== undefined && changes.startDate !== dateToISO(tenancy.startDate)) ||
+    (changes.startMeterReading !== undefined && changes.startMeterReading !== tenancy.startMeterReading);
+  if (movesStart) {
+    for (const guard of startChangeGuards) await guard(tenancy._id);
+  }
+
+  const { startDate, ...rest } = changes;
+  tenancy.set(rest);
+  if (startDate !== undefined) tenancy.startDate = isoToDate(startDate);
+  await tenancy.save();
+  return getTenancy(id);
 }

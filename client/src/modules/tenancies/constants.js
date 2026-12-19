@@ -1,4 +1,5 @@
 import { BadgeCheck, Banknote, HandCoins, Smartphone, UserPlus, UserRoundCheck, Wallet } from 'lucide-react';
+import { ordinal } from '../../shared/utils/ordinal';
 
 /** Same values as the server. */
 export const ID_PROOF_OPTIONS = [
@@ -64,3 +65,14 @@ export const TENANCY_STATUS = {
 
 /** Biggest file the server accepts (after the photo is made smaller on the phone). */
 export const MAX_ID_FILE_MB = 5;
+
+/** Rent due day: up to the 28th, so every month (even February) has it. */
+export const DUE_DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({
+  value: String(i + 1),
+  label: `${ordinal(i + 1)} of every month`,
+}));
+
+export const NOTICE_OPTIONS = [0, 15, 30, 45, 60, 90].map((days) => ({
+  value: String(days),
+  label: days === 0 ? 'No notice needed' : `${days} days`,
+}));

@@ -19,7 +19,7 @@ import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { OptionCards } from '../../../shared/ui/OptionCards';
 import { TextField } from '../../../shared/ui/TextField';
-import { formatMonth, lastMonth } from '../../../shared/utils/date';
+import { addMonthsTo, currentMonth, formatDay, formatMonth, lastMonth, monthName } from '../../../shared/utils/date';
 import { formatRupees } from '../../../shared/utils/money';
 import { floorLabel, useHouses } from '../../houses';
 import { BillCard } from '../components/BillCard';
@@ -40,9 +40,12 @@ const SPLIT_OPTIONS = [
  */
 export function BillingPage() {
   const [params, setParams] = useSearchParams();
-  // A month is billed after it ends (rent is paid in arrears), so the latest is last month.
-  const latestMonth = lastMonth();
-  const month = params.get('month') || latestMonth;
+  // Rent is paid after the rent month is complete: in December the family pays
+  // its November bill. The picker shows the month the rent is collected in
+  // (December); `month` (also in the URL) is the bill's own month (November).
+  const thisMonth = currentMonth();
+  const month = params.get('month') || lastMonth();
+  const collectMonth = addMonthsTo(month, 1);
   const houseId = params.get('house') || '';
   const houses = useHouses();
 
@@ -59,13 +62,13 @@ export function BillingPage() {
 
       <div className="grid gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-5 lg:grid-cols-[14rem_1fr]">
         <TextField
-          label="Month"
+          label="Collect rent in"
           type="month"
           icon={CalendarDays}
-          max={latestMonth}
-          hint={`A month is billed after it ends. Latest: ${formatMonth(latestMonth)}.`}
-          value={month}
-          onChange={(e) => e.target.value && choose({ month: e.target.value })}
+          max={thisMonth}
+          hint={`Shows the ${monthName(month)} bills, paid in ${monthName(collectMonth)}.`}
+          value={collectMonth}
+          onChange={(e) => e.target.value && choose({ month: addMonthsTo(e.target.value, -1) })}
         />
         <div>
           <p className="mb-1.5 text-sm font-semibold text-slate-700">House</p>
@@ -395,11 +398,9 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ratePerUnit, control, regist
         <p className="text-right text-sm">
           <span className="font-bold text-slate-900">{formatRupees(row.rent)}</span>
           <span className="text-slate-500"> rent</span>
-          {row.prorated && (
-            <span className="ml-2 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">
-              First month: part rent
-            </span>
-          )}
+          <span className="block text-xs text-slate-500">
+            for {formatDay(row.period.from, 'D MMM')} – {formatDay(row.period.to)}
+          </span>
         </p>
       </div>
 

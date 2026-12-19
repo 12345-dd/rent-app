@@ -26,3 +26,6 @@ export const updateTenant = (id, { data, idPhoto }) =>
 /** The ID photo as a Blob. It needs the login token, so a plain <img src> can't load it. */
 export const getIdProof = (tenantId) =>
   api.get(`/tenants/${tenantId}/id-proof`, { responseType: 'blob', timeout: UPLOAD_TIMEOUT });
+
+/** Rent terms: start date, rent, due day, notice period, starting meter reading, old dues. */
+export const updateTenancy = (id, changes) => api.patch(`/tenancies/${id}`, changes);

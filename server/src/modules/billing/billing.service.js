@@ -1,15 +1,18 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
-import { addMonths, dateToISO, daysInMonth, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
+import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
 import { findHouseOrThrow } from '../houses/index.js';
 import { listOpenTenancies, listOpenTenanciesInHouse } from '../tenancies/index.js';
 import { Bill } from './bill.model.js';
 import {
+  billingPeriod,
   billTotal,
   dueDateISO,
   firstBillableMonth,
   missingBillMonths,
+  periodLabel,
   rentLine,
+  shortDay,
   sharedLines,
   submeterLine,
 } from './billing.calc.js';
@@ -45,7 +48,7 @@ function summarise(tenancy) {
  *  - billed:      already have a bill for this month
  *  - notBillable: can't be billed for this month, with the reason
  */
-async function loadSheet(houseId, month) {
+async function loadSheet(houseId, month, today = todayISO()) {
   const house = await findHouseOrThrow(houseId);
   const tenancies = (await listOpenTenanciesInHouse(house._id)).sort(byRoom);
   const ids = tenancies.map((t) => t._id);
@@ -73,6 +76,7 @@ async function loadSheet(houseId, month) {
     // billed would make October impossible to bill later (see `later` above).
     const lastBefore = lastBilledBefore.get(String(tenancy._id));
     const nextDue = lastBefore ? addMonths(lastBefore, 1) : first;
+    const period = month >= first ? billingPeriod({ startISO, month }) : null;
 
     if (month < first) {
       notBillable.push({
@@ -85,11 +89,18 @@ async function loadSheet(houseId, month) {
       notBillable.push({ ...summarise(tenancy), reason: `Already billed for ${monthLabel(later.month)}, a later month` });
     } else if (nextDue < month) {
       notBillable.push({ ...summarise(tenancy), reason: `Make the ${monthLabel(nextDue)} bill first` });
+    } else if (period.next > today) {
+      // Rent is paid once the rent month is complete (joined 6 Nov -> 6 Dec).
+      notBillable.push({
+        ...summarise(tenancy),
+        reason: `Rent month ${periodLabel(period)} is not complete yet. Bill from ${shortDay(period.next)}`,
+      });
     } else {
       billable.push({
         ...summarise(tenancy),
         doc: tenancy,
         startISO,
+        period,
         previousReading: house.electricityType === 'submeter' ? await previousReading(tenancy, month) : null,
       });
     }
@@ -105,10 +116,7 @@ export async function getSheet({ house: houseId, month }) {
   return {
     house: { _id: house._id, name: house.name, type: house.type, electricityType: house.electricityType, ratePerUnit: house.ratePerUnit },
     month,
-    billable: billable.map(({ doc, startISO, ...row }) => ({
-      ...row,
-      prorated: rentLine({ rent: row.rent, isExisting: doc.isExisting, startISO, month }).amount !== row.rent,
-    })),
+    billable: billable.map(({ doc, startISO, ...row }) => row),
     billed,
     notBillable,
   };
@@ -157,7 +165,7 @@ async function buildBills(input) {
   const bills = billable.map((row, i) => {
     const reading = input.readings.find((r) => String(r.tenancy) === String(row.tenancy))?.reading ?? null;
     const lines = [
-      rentLine({ rent: row.rent, isExisting: row.doc.isExisting, startISO: row.startISO, month }),
+      rentLine({ rent: row.rent, period: row.period }),
       ...(electricity[i] ? [electricity[i]] : []),
       ...input.extras.map(({ label, amount }) => ({ type: 'other', label, amount })),
       ...input.roomExtras
@@ -256,9 +264,6 @@ export async function listBills({ month, house }) {
 /**
  * GET /bills/:id: one bill with everything printed on it: the house, the
  * room, the family and the period it covers.
- *
- * The period starts on the move-in day for a new tenant's first (pro-rated)
- * month; otherwise it is the whole month.
  */
 export async function getBill(id) {
   const bill = await Bill.findById(id)
@@ -271,10 +276,9 @@ export async function getBill(id) {
     .populate({ path: 'house', select: 'name address type' });
   if (!bill) throw AppError.notFound('Bill not found');
 
-  const monthStart = `${bill.month}-01`;
-  const startISO = bill.tenancy ? dateToISO(bill.tenancy.startDate) : monthStart;
-  const from = !bill.tenancy?.isExisting && startISO > monthStart ? startISO : monthStart;
-  const to = `${bill.month}-${String(daysInMonth(bill.month)).padStart(2, '0')}`;
+  // The rent month this bill covers, e.g. 6 Nov – 5 Dec for someone who joined on 6 November.
+  const startISO = bill.tenancy ? dateToISO(bill.tenancy.startDate) : `${bill.month}-01`;
+  const { from, to } = billingPeriod({ startISO, month: bill.month });
 
   return { ...bill.toJSON(), period: { from, to } };
 }
@@ -322,4 +326,42 @@ export async function listMissingBills(today = todayISO()) {
       a.room.floor - b.room.floor ||
       collator.compare(a.room.name, b.room.name),
   );
+}
+
+/**
+ * Registered with tenancies (see index.js): a family's start date or starting
+ * meter reading can't move once they have bills, because those bills already
+ * cover dates and readings counted from the old start.
+ */
+export async function assertTenancyHasNoBills(tenancyId) {
+  const count = await Bill.countDocuments({ tenancy: tenancyId });
+  if (count > 0) {
+    throw AppError.conflict(
+      `This family already has ${count === 1 ? 'a bill' : `${count} bills`}. Delete ${count === 1 ? 'it' : 'them, newest first,'} to change the start date or starting meter reading.`,
+    );
+  }
+}
+
+/**
+ * DELETE /bills/:id: removes a bill made by mistake, with its meter reading.
+ *
+ * Only a family's newest bill can go. Each bill's electricity starts from
+ * the previous month's reading, so deleting one in the middle would leave the
+ * next bill counting from a reading that no longer exists.
+ * (Step 5: a bill with payments against it will also be refused.)
+ */
+export async function deleteBill(id) {
+  const bill = await Bill.findById(id);
+  if (!bill) throw AppError.notFound('Bill not found');
+
+  const newest = await Bill.findOne({ tenancy: bill.tenancy }).sort({ month: -1 }).select('month');
+  if (newest.month !== bill.month) {
+    throw AppError.conflict(`Delete the ${monthLabel(newest.month)} bill first: a family's bills are deleted newest first`);
+  }
+
+  await runInTransaction(async (session) => {
+    await Bill.deleteOne({ _id: bill._id }, { session });
+    await MeterReading.deleteOne({ tenancy: bill.tenancy, month: bill.month }, { session });
+  });
+  return { _id: bill._id, house: bill.house, month: bill.month };
 }

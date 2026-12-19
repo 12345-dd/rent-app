@@ -44,3 +44,16 @@ export function useMissingBills() {
     queryFn: billingApi.getOverdue,
   });
 }
+
+/** Deletes a family's newest bill (and its meter reading); billing screens refresh. */
+export function useDeleteBill() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: billingApi.deleteBill,
+    // Refresh the lists, but not the deleted bill itself (it would just come back 404).
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey[0] === billingKeys.all[0] && queryKey[2] !== 'bill',
+      }),
+  });
+}

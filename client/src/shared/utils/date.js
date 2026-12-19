@@ -46,3 +46,13 @@ export function lastMonth() {
 export function formatMonth(month) {
   return dayjs(`${month}-01`).format('MMMM YYYY');
 }
+
+/** "2026-11" + 1 -> "2026-12"; negative goes back. */
+export function addMonthsTo(month, count) {
+  return dayjs(`${month}-01`).add(count, 'month').format('YYYY-MM');
+}
+
+/** "2026-11" -> "November". */
+export function monthName(month) {
+  return dayjs(`${month}-01`).format('MMMM');
+}

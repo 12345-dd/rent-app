@@ -36,3 +36,7 @@ export async function idProof(req, res) {
   file.stream.on('error', (err) => res.destroy(err));
   file.stream.pipe(res);
 }
+
+export async function updateTenancy(req, res) {
+  res.json({ success: true, data: await service.updateTenancy(req.params.id, req.body) });
+}

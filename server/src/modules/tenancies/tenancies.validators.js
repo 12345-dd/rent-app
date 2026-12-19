@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   isoDate,
+  notEmpty,
   objectId,
   optionalPhone,
   optionalText,
@@ -103,29 +104,32 @@ export const updateTenantSchema = z
 
 const notFuture = (iso) => iso <= todayISO();
 
+const rent = paise('Rent').min(100, 'Rent must be at least ₹1');
+// Up to the 28th, so every month (even February) has the due day.
+const dueDay = z
+  .number({ error: 'Rent due day is required' })
+  .int('Rent due day must be a whole number')
+  .min(1, 'Rent due day must be between 1 and 28')
+  .max(28, 'Rent due day must be between 1 and 28');
+const noticePeriodDays = z
+  .number()
+  .int('Notice period must be a whole number of days')
+  .min(0, 'Notice period cannot be negative')
+  .max(180, 'Notice period can be at most 180 days');
+// Required only for houses with submeters; checked in the service, which knows the house.
+const meterReading = z
+  .number()
+  .int('Meter reading must be a whole number')
+  .min(0, 'Meter reading cannot be negative')
+  .max(10_000_000, 'Meter reading looks wrong')
+  .nullable();
+
 const termsFields = {
   room: objectId,
-  rent: paise('Rent').min(100, 'Rent must be at least ₹1'),
-  // Up to the 28th, so every month (even February) has the due day.
-  dueDay: z
-    .number({ error: 'Rent due day is required' })
-    .int('Rent due day must be a whole number')
-    .min(1, 'Rent due day must be between 1 and 28')
-    .max(28, 'Rent due day must be between 1 and 28'),
-  noticePeriodDays: z
-    .number()
-    .int('Notice period must be a whole number of days')
-    .min(0, 'Notice period cannot be negative')
-    .max(180, 'Notice period can be at most 180 days')
-    .default(30),
-  // Required only for houses with submeters; checked in the service, which knows the house.
-  startMeterReading: z
-    .number()
-    .int('Meter reading must be a whole number')
-    .min(0, 'Meter reading cannot be negative')
-    .max(10_000_000, 'Meter reading looks wrong')
-    .nullable()
-    .default(null),
+  rent,
+  dueDay,
+  noticePeriodDays: noticePeriodDays.default(30),
+  startMeterReading: meterReading.default(null),
 };
 
 /**
@@ -160,8 +164,9 @@ const newMoveInSchema = z.object({
 
 /**
  * A family that already lived here before the app.
- * The app takes over on startDate: bills start from the next month, and
- * openingBalance carries whatever they owed (or had paid ahead) on that day.
+ * The app takes over on startDate (best: their usual rent day): rent months
+ * run from that day, and openingBalance carries whatever they owed (or had
+ * paid ahead) on that day.
  */
 const existingMoveInSchema = z
   .object({
@@ -205,3 +210,24 @@ export const listTenanciesQuery = z.object({
     .transform((value) => value.split(',').map((s) => s.trim()))
     .pipe(z.array(z.enum(TENANCY_STATUSES, { error: 'status must be active, notice or closed' })).min(1)),
 });
+
+/**
+ * PATCH /api/tenancies/:id: change the rent terms; only the fields sent change.
+ * No defaults here (see the tenant fields above for why). The start date may
+ * go back up to a year, to correct it; the service checks the rest (an
+ * existing family's date can't be in the future, nothing that moves the
+ * start once bills exist, old dues only for existing families).
+ */
+export const updateTenancySchema = z
+  .object({
+    startDate: isoDate('Start date')
+      .refine((iso) => iso >= addDaysISO(todayISO(), -366), 'Start date can be at most a year ago')
+      .refine((iso) => iso <= addDaysISO(todayISO(), 90), 'Start date must be within the next 90 days'),
+    rent,
+    dueDay,
+    noticePeriodDays,
+    startMeterReading: meterReading,
+    openingBalance: signedPaise('Old dues'),
+  })
+  .partial()
+  .refine(notEmpty, 'Nothing to update');

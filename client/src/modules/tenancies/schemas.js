@@ -139,7 +139,8 @@ export function moveInDefaults(room) {
     startDate: todayISO(),
     originalMoveInDate: '',
     rent: room ? String(room.defaultRent / 100) : '',
-    dueDay: '5',
+    // Rent months start on the move-in day, so rent is due on that day of the month.
+    dueDay: String(Math.min(Number(todayISO().slice(8, 10)), 28)),
     noticePeriodDays: '30',
     startMeterReading: '',
     depositAmount: room?.defaultDeposit ? String(room.defaultDeposit / 100) : '',
@@ -217,3 +218,59 @@ export function editTenantDefaults(tenant) {
 }
 
 export const toTenantUpdatePayload = toTenantPayload;
+
+// ---------- Edit rent terms ----------
+
+/** Same rules as updateTenancySchema on the server (plus its service checks). */
+export function editTermsSchema({ isExisting, hasSubmeter }) {
+  const today = todayISO();
+  return z
+    .object({
+      startDate: z
+        .string()
+        .refine((d) => d !== '', 'Enter the date')
+        .refine((d) => d >= addDaysISO(today, -366), 'The date can be at most a year ago')
+        .refine(
+          (d) => d <= (isExisting ? today : addDaysISO(today, 90)),
+          isExisting ? 'The app start date cannot be in the future' : 'The move-in date must be within 90 days',
+        ),
+      rent: rupeesField('rent', { min: 100 }),
+      dueDay: wholeNumber('due day', { min: 1, max: 28 }),
+      noticePeriodDays: wholeNumber('notice period', { min: 0, max: 180 }),
+      startMeterReading: wholeNumber('meter reading', { min: 0, max: 10_000_000, required: hasSubmeter }),
+      balanceKind: z.enum(['none', 'owe', 'advance']),
+      balanceAmount: rupeesField('amount', { required: false }),
+    })
+    .superRefine((data, ctx) => {
+      if (isExisting && data.balanceKind !== 'none' && data.balanceAmount <= 0) {
+        ctx.addIssue({ code: 'custom', path: ['balanceAmount'], message: 'Enter the amount' });
+      }
+    });
+}
+
+/** The saved terms as form values (text). */
+export function editTermsDefaults(tenancy) {
+  const balance = tenancy.openingBalance ?? 0;
+  return {
+    startDate: String(tenancy.startDate).slice(0, 10),
+    rent: String(tenancy.rent / 100),
+    dueDay: String(tenancy.dueDay),
+    noticePeriodDays: String(tenancy.noticePeriodDays ?? 0),
+    startMeterReading: tenancy.startMeterReading === null ? '' : String(tenancy.startMeterReading),
+    balanceKind: balance > 0 ? 'owe' : balance < 0 ? 'advance' : 'none',
+    balanceAmount: balance ? String(Math.abs(balance) / 100) : '',
+  };
+}
+
+/** Form values -> PATCH body (paise, numbers). Only fields that apply are sent. */
+export function toTermsPayload(data, { isExisting, hasSubmeter }) {
+  const sign = { none: 0, owe: 1, advance: -1 }[data.balanceKind];
+  return {
+    startDate: data.startDate,
+    rent: data.rent,
+    dueDay: data.dueDay,
+    noticePeriodDays: data.noticePeriodDays,
+    ...(hasSubmeter && { startMeterReading: data.startMeterReading }),
+    ...(isExisting && { openingBalance: sign * (data.balanceAmount ?? 0) }),
+  };
+}
