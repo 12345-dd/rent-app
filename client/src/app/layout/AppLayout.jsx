@@ -22,25 +22,29 @@ export function AppLayout() {
   };
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[#f4f6fa]">
-      <Sidebar
-        collapsed={collapsed}
-        onToggleCollapsed={toggleCollapsed}
-      />
+    <div className="flex h-dvh w-full overflow-hidden bg-[#f4f6fa] print:block print:h-auto print:overflow-visible print:bg-white">
+      {/* print:hidden: when printing a bill, only the page content is printed. */}
+      <div className="contents print:hidden">
+        <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+      </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        <div className="contents print:hidden">
+          <TopBar />
+        </div>
         {/* `relative` keeps visually-hidden inputs (absolutely positioned) inside this scroll area;
             without it they are placed relative to the whole page and make the page itself scroll. */}
-        <main className="relative flex-1 overflow-x-hidden overflow-y-auto">
+        <main className="relative flex-1 overflow-x-hidden overflow-y-auto print:overflow-visible">
           {/* extra bottom space on small screens so the bottom bar never covers content */}
-          <div className="w-full px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:py-8">
+          <div className="w-full px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:py-8 print:p-0">
             <Outlet />
           </div>
         </main>
       </div>
 
-      <MobileNav />
+      <div className="contents print:hidden">
+        <MobileNav />
+      </div>
     </div>
   );
 }

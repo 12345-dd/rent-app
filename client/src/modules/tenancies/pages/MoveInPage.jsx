@@ -364,7 +364,7 @@ function TermsStep({ register, control, errors, isExisting, hasSubmeter }) {
           title="Dates"
           hint={
             isExisting
-              ? 'The app takes over from the start date. Bills start from next month, at full rent.'
+              ? 'The first bill is for the month of this date, at full rent. Rent is paid in arrears: that month is paid next month.'
               : 'If they move in mid-month, the first month’s rent is charged only for the days they stay.'
           }
         />
@@ -416,7 +416,7 @@ function TermsStep({ register, control, errors, isExisting, hasSubmeter }) {
         <div>
           <SectionTitle
             title="Meter reading"
-            hint={isExisting ? 'The reading on the app start date.' : 'The reading on the move-in day.'}
+            hint={isExisting ? 'The reading from the start of this month, so the whole month is billed.' : 'The reading on the move-in day.'}
           />
           <TextField
             label="Starting meter reading"
@@ -470,8 +470,8 @@ function TermsStep({ register, control, errors, isExisting, hasSubmeter }) {
       {isExisting && (
         <div>
           <SectionTitle
-            title="Dues on the start date"
-            hint="Does this family owe any rent, or have they paid ahead, on the app start date?"
+            title="Old dues"
+            hint="Only what they still owe from before this month (e.g. last month’s rent if unpaid), or paid ahead. This month is billed by the app."
           />
           <div className="space-y-4">
             <OptionCards legend="Balance" options={BALANCE_OPTIONS} {...register('balanceKind')} />
@@ -552,7 +552,7 @@ function ReviewStep({ control, house, room, isExisting, photo, onEdit }) {
         />
         {isExisting && (
           <ReviewRow
-            label="Dues on start date"
+            label="Old dues"
             value={
               v.balanceKind === 'none'
                 ? 'Nothing due'

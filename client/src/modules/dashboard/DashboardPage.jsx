@@ -22,6 +22,7 @@ const SECTIONS = [
     icon: ReceiptIndianRupee,
     title: 'Monthly bills',
     text: 'Rent and electricity, generated in one go.',
+    to: '/billing',
     tone: 'from-amber-400 to-orange-500 shadow-orange-500/30',
   },
   {

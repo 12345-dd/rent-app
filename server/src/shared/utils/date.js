@@ -46,3 +46,43 @@ export function isValidISODate(text) {
   const date = isoToDate(text);
   return !Number.isNaN(date.getTime()) && dateToISO(date) === text;
 }
+
+// ---------- Months ("2026-12") ----------
+// Bills and meter readings belong to a month, written "YYYY-MM". Like ISO
+// days, these sort correctly as text, so `a < b` compares two months.
+
+/** The month in India right now, e.g. "2026-12". */
+export function currentMonth(now = new Date()) {
+  return todayISO(now).slice(0, 7);
+}
+
+/** "2026-12-18" -> "2026-12". */
+export function monthOfISO(iso) {
+  return iso.slice(0, 7);
+}
+
+/** "2026-12" + 1 -> "2027-01". */
+export function addMonths(month, count) {
+  const [year, m] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, m - 1 + count, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+/** Days in a month: "2026-02" -> 28. */
+export function daysInMonth(month) {
+  const [year, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, m, 0)).getUTCDate();
+}
+
+const monthFormatter = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const shortMonthFormatter = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' });
+
+/** "2026-12" -> "December 2026". */
+export function monthLabel(month) {
+  return monthFormatter.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** "2026-12" -> "Dec". */
+export function shortMonthLabel(month) {
+  return shortMonthFormatter.format(new Date(`${month}-01T00:00:00Z`));
+}

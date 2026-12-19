@@ -194,3 +194,13 @@ export async function assertNoTenancyHistory(roomIds) {
     );
   }
 }
+
+/**
+ * Everyone living in a house now (active or on notice), with what billing
+ * needs: the tenant's name and family size, and the room.
+ */
+export function listOpenTenanciesInHouse(houseId) {
+  return Tenancy.find({ house: houseId, status: { $in: ['active', 'notice'] } })
+    .populate({ path: 'tenant', select: 'name members' })
+    .populate({ path: 'room', select: 'name floor' });
+}

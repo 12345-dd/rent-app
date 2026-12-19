@@ -31,3 +31,13 @@ export function formatDay(value, format = 'D MMM YYYY') {
   if (!value) return '—';
   return dayjs(String(value).slice(0, 10)).format(format);
 }
+
+/** This month on this device, as "2026-12" (the format of <input type="month">). */
+export function currentMonth() {
+  return dayjs().format('YYYY-MM');
+}
+
+/** "2026-12" -> "December 2026". */
+export function formatMonth(month) {
+  return dayjs(`${month}-01`).format('MMMM YYYY');
+}

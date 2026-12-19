@@ -5,4 +5,4 @@
 export { ELECTRICITY_LABEL, floorLabel } from './constants';
 export { HouseDetailPage } from './pages/HouseDetailPage';
 export { HousesPage } from './pages/HousesPage';
-export { useHouse, useRooms } from './queries';
+export { useHouse, useHouses, useRooms } from './queries';

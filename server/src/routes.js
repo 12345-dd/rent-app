@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authRouter, requireAuth } from './modules/auth/index.js';
 import { housesRouter, roomsRouter } from './modules/houses/index.js';
+import { billingRouter, billsRouter } from './modules/billing/index.js';
 import { tenanciesRouter, tenantsRouter } from './modules/tenancies/index.js';
 
 /**
@@ -20,5 +21,7 @@ router.use('/houses', housesRouter);
 router.use('/rooms', roomsRouter);
 router.use('/tenancies', tenanciesRouter);
 router.use('/tenants', tenantsRouter);
+router.use('/billing', billingRouter);
+router.use('/bills', billsRouter);
 
 export default router;

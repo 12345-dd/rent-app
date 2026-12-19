@@ -5,5 +5,5 @@
  * changing the Room model directly.
  */
 export { housesRouter, roomsRouter } from './houses.routes.js';
-export { registerHouseDeleteGuard } from './houses.service.js';
+export { findHouseOrThrow, registerHouseDeleteGuard } from './houses.service.js';
 export { claimVacantRoom, getRoomWithHouse } from './rooms.service.js';

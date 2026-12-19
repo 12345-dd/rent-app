@@ -33,3 +33,47 @@ export function formatRupees(paise) {
     maximumFractionDigits: 2,
   }).format(paise / 100);
 }
+
+const ONES = [
+  '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+  'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+/** 0–99 in words: 45 -> "Forty Five". */
+function twoDigits(n) {
+  if (n < 20) return ONES[n];
+  return [TENS[Math.floor(n / 10)], ONES[n % 10]].filter(Boolean).join(' ');
+}
+
+/** 0–999 in words: 305 -> "Three Hundred Five". */
+function threeDigits(n) {
+  const hundreds = Math.floor(n / 100);
+  return [hundreds ? `${ONES[hundreds]} Hundred` : '', twoDigits(n % 100)].filter(Boolean).join(' ');
+}
+
+/** A whole number in words, the Indian way: 125000 -> "One Lakh Twenty Five Thousand". */
+function numberInWords(n) {
+  if (n === 0) return 'Zero';
+  const parts = [];
+  const crore = Math.floor(n / 1_00_00_000);
+  const lakh = Math.floor((n / 1_00_000) % 100);
+  const thousand = Math.floor((n / 1000) % 100);
+  const rest = n % 1000;
+  if (crore) parts.push(`${numberInWords(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (rest) parts.push(threeDigits(rest));
+  return parts.join(' ');
+}
+
+/**
+ * Amount in words, as printed on Indian bills:
+ * 1234550 -> "Rupees Twelve Thousand Three Hundred Forty Five and Fifty Paise Only".
+ */
+export function rupeesInWords(paise) {
+  const rupees = Math.floor(paise / 100);
+  const rest = paise % 100;
+  const words = `Rupees ${numberInWords(rupees)}`;
+  return rest ? `${words} and ${twoDigits(rest)} Paise Only` : `${words} Only`;
+}

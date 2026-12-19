@@ -78,3 +78,9 @@ export const optionalPhone = (label) =>
 
 /** Rejects PATCH bodies with nothing to change. */
 export const notEmpty = (data) => Object.keys(data).length > 0;
+
+/** A month as "YYYY-MM", e.g. "2026-12". */
+export const month = (label) =>
+  z
+    .string({ error: `${label} is required` })
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, `${label} must look like 2026-12`);

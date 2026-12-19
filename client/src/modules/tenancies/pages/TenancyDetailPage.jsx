@@ -66,7 +66,7 @@ export function TenancyDetailPage() {
               <Row label="Starting meter reading" value={tenancy.startMeterReading} />
             )}
             <Row label="Deposit" value={depositText(tenancy.deposit)} strong />
-            {tenancy.isExisting && <Row label="Dues on start date" value={balanceText(tenancy.openingBalance)} />}
+            {tenancy.isExisting && <Row label="Old dues" value={balanceText(tenancy.openingBalance)} />}
           </dl>
         </Card>
 

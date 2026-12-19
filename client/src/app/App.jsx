@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 import { LoginPage, ProtectedRoute } from '../modules/auth';
+import { BillingPage, BillPage } from '../modules/billing';
 import { DashboardPage } from '../modules/dashboard';
 import { HouseDetailPage, HousesPage } from '../modules/houses';
 import { MoveInPage, TenancyDetailPage, TenantsPage } from '../modules/tenancies';
@@ -20,6 +21,8 @@ export default function App() {
           <Route path="houses/:houseId/rooms/:roomId/move-in" element={<MoveInPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenancyId" element={<TenancyDetailPage />} />
+          <Route path="billing" element={<BillingPage />} />
+          <Route path="bills/:billId" element={<BillPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

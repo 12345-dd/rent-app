@@ -123,3 +123,15 @@
     display: none;
   }
 }
+
+/* Printing a bill (BillPage): A4 margins, and keep its coloured boxes. */
+@page {
+  margin: 12mm;
+}
+@media print {
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    background: white;
+  }
+}

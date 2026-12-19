@@ -1,0 +1,267 @@
+import { AppError } from '../../shared/errors/AppError.js';
+import { runInTransaction } from '../../shared/db/transaction.js';
+import { dateToISO, daysInMonth, isoToDate, monthLabel } from '../../shared/utils/date.js';
+import { findHouseOrThrow } from '../houses/index.js';
+import { listOpenTenanciesInHouse } from '../tenancies/index.js';
+import { Bill } from './bill.model.js';
+import {
+  billTotal,
+  dueDateISO,
+  firstBillableMonth,
+  rentLine,
+  sharedLines,
+  submeterLine,
+} from './billing.calc.js';
+import { reserveNumbers } from './counter.model.js';
+import { MeterReading } from './meterReading.model.js';
+
+const sumTotals = (bills) => bills.reduce((sum, bill) => sum + bill.total, 0);
+
+/** "Room 2" before "Room 10", ground floor first. */
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const byRoom = (a, b) => a.room.floor - b.room.floor || collator.compare(a.room.name, b.room.name);
+
+/** The reading the next bill starts from: last month's bill reading, or the move-in reading. */
+async function previousReading(tenancy, month) {
+  const last = await MeterReading.findOne({ tenancy: tenancy._id, month: { $lt: month } }).sort({ month: -1 });
+  return last ? last.reading : tenancy.startMeterReading;
+}
+
+function summarise(tenancy) {
+  return {
+    tenancy: tenancy._id,
+    room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor },
+    tenant: { _id: tenancy.tenant._id, name: tenancy.tenant.name },
+    people: tenancy.tenant.members.length + 1, // the head of the family counts too
+    rent: tenancy.rent,
+    dueDay: tenancy.dueDay,
+  };
+}
+
+/**
+ * Sorts a house's current tenancies for `month` into:
+ *  - billable:    can be billed now
+ *  - billed:      already have a bill for this month
+ *  - notBillable: can't be billed for this month, with the reason
+ */
+async function loadSheet(houseId, month) {
+  const house = await findHouseOrThrow(houseId);
+  const tenancies = (await listOpenTenanciesInHouse(house._id)).sort(byRoom);
+  const ids = tenancies.map((t) => t._id);
+
+  const [bills, laterBills] = await Promise.all([
+    Bill.find({ house: house._id, month }).populate({ path: 'tenancy', select: 'tenant', populate: { path: 'tenant', select: 'name' } }).populate({ path: 'room', select: 'name floor' }),
+    Bill.find({ tenancy: { $in: ids }, month: { $gt: month } }).select('tenancy month'),
+  ]);
+  const billedIds = new Set(bills.map((b) => String(b.tenancy._id)));
+
+  const billable = [];
+  const notBillable = [];
+  for (const tenancy of tenancies) {
+    if (billedIds.has(String(tenancy._id))) continue;
+    const startISO = dateToISO(tenancy.startDate);
+    const first = firstBillableMonth({ isExisting: tenancy.isExisting, startISO });
+    const later = laterBills.find((b) => String(b.tenancy) === String(tenancy._id));
+
+    if (month < first) {
+      notBillable.push({
+        ...summarise(tenancy),
+        reason: tenancy.isExisting
+          ? `In the app from ${startISO}, so bills start from ${monthLabel(first)}. Older dues are in the opening balance`
+          : `Moves in on ${startISO}, so bills start from ${monthLabel(first)}`,
+      });
+    } else if (later) {
+      notBillable.push({ ...summarise(tenancy), reason: `Already billed for ${monthLabel(later.month)}, a later month` });
+    } else {
+      billable.push({
+        ...summarise(tenancy),
+        doc: tenancy,
+        startISO,
+        previousReading: house.electricityType === 'submeter' ? await previousReading(tenancy, month) : null,
+      });
+    }
+  }
+
+  bills.sort((a, b) => a.room.floor - b.room.floor || collator.compare(a.room.name, b.room.name));
+  return { house, month, billable, billed: bills, notBillable };
+}
+
+/** GET /billing/sheet: what the billing screen shows before anything is typed. */
+export async function getSheet({ house: houseId, month }) {
+  const { house, billable, billed, notBillable } = await loadSheet(houseId, month);
+  return {
+    house: { _id: house._id, name: house.name, type: house.type, electricityType: house.electricityType, ratePerUnit: house.ratePerUnit },
+    month,
+    billable: billable.map(({ doc, startISO, ...row }) => ({
+      ...row,
+      prorated: rentLine({ rent: row.rent, isExisting: doc.isExisting, startISO, month }).amount !== row.rent,
+    })),
+    billed,
+    notBillable,
+  };
+}
+
+/**
+ * Works out every bill for the request, without saving anything.
+ * Preview and generate both call this, so what is previewed is exactly what
+ * is saved. Amounts typed in the browser are never trusted: they are
+ * recalculated here from the readings, rents and rates.
+ */
+async function buildBills(input) {
+  const { house, month, billable } = await loadSheet(input.house, input.month);
+  if (billable.length === 0) {
+    throw AppError.badRequest(`Nobody in ${house.name} can be billed for ${monthLabel(month)}`);
+  }
+
+  const known = new Set(billable.map((row) => String(row.tenancy)));
+  const mentioned = [...input.readings, ...input.roomExtras].map((x) => x.tenancy);
+  if (mentioned.some((id) => !known.has(String(id)))) {
+    throw AppError.conflict('The list of rooms has changed. Refresh the page and try again.');
+  }
+
+  // Electricity, by the house's type.
+  let electricity = billable.map(() => null);
+  if (house.electricityType === 'submeter') {
+    electricity = billable.map((row) => {
+      const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
+      if (!entry) throw AppError.badRequest(`Enter this month's meter reading for ${row.room.name}`);
+      if (row.previousReading !== null && entry.reading < row.previousReading) {
+        throw AppError.badRequest(
+          `${row.room.name}: the reading ${entry.reading} is less than the previous reading ${row.previousReading}`,
+        );
+      }
+      return submeterLine({ previous: row.previousReading, current: entry.reading, ratePerUnit: house.ratePerUnit });
+    });
+  } else if (house.electricityType === 'shared') {
+    if (!input.shared) throw AppError.badRequest('Enter the main electricity bill and how to split it');
+    electricity = sharedLines({
+      total: input.shared.amount,
+      splitBy: input.shared.splitBy,
+      people: billable.map((row) => row.people),
+    });
+  }
+
+  const bills = billable.map((row, i) => {
+    const reading = input.readings.find((r) => String(r.tenancy) === String(row.tenancy))?.reading ?? null;
+    const lines = [
+      rentLine({ rent: row.rent, isExisting: row.doc.isExisting, startISO: row.startISO, month }),
+      ...(electricity[i] ? [electricity[i]] : []),
+      ...input.extras.map(({ label, amount }) => ({ type: 'other', label, amount })),
+      ...input.roomExtras
+        .filter((x) => String(x.tenancy) === String(row.tenancy))
+        .map(({ label, amount }) => ({ type: 'other', label, amount })),
+    ];
+    return {
+      tenancy: row.tenancy,
+      room: row.room,
+      tenant: row.tenant,
+      house: house._id,
+      month,
+      previousReading: row.previousReading,
+      reading,
+      lines,
+      total: billTotal(lines),
+      dueDate: dueDateISO(month, row.dueDay, row.startISO),
+    };
+  });
+
+  return { house, month, bills };
+}
+
+/** POST /billing/preview */
+export async function previewBills(input) {
+  const { house, month, bills } = await buildBills(input);
+  return {
+    house: { _id: house._id, name: house.name, electricityType: house.electricityType },
+    month,
+    bills,
+    total: sumTotals(bills),
+  };
+}
+
+/**
+ * POST /billing/generate: saves the bills and this month's meter readings.
+ *
+ * Both are written in one transaction, so a reading is never saved without
+ * its bill (the next month would then start from a reading nobody was billed
+ * for). The unique { tenancy, month } index stops a second click, or a second
+ * person, from creating the same bill twice.
+ */
+export async function generateBills(input, user) {
+  const { house, month, bills } = await buildBills(input);
+
+  try {
+    await runInTransaction(async (session) => {
+      const readings = bills
+        .filter((b) => b.reading !== null)
+        .map((b) => ({ room: b.room._id, tenancy: b.tenancy, month, reading: b.reading, enteredBy: user.id }));
+      if (readings.length) await MeterReading.insertMany(readings, { session });
+
+      // Numbered in room order. If the transaction fails the numbers are not
+      // used, so (without transactions in dev) a number can be skipped; never repeated.
+      const firstNumber = await reserveNumbers('bill', bills.length, session);
+      await Bill.insertMany(
+        bills.map((b, i) => ({
+          number: firstNumber + i,
+          tenancy: b.tenancy,
+          room: b.room._id,
+          house: house._id,
+          month,
+          lines: b.lines,
+          total: b.total,
+          dueDate: isoToDate(b.dueDate),
+          createdBy: user.id,
+        })),
+        { session },
+      );
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw AppError.conflict(`Some bills for ${monthLabel(month)} were just generated. Refresh to see them.`);
+    }
+    throw err;
+  }
+
+  return { house: house._id, month, count: bills.length, total: sumTotals(bills) };
+}
+
+/** GET /bills?month=…&house=…, with the tenant's name and the room. */
+export async function listBills({ month, house }) {
+  const filter = { month, ...(house && { house }) };
+  const bills = await Bill.find(filter)
+    .populate({ path: 'tenancy', select: 'tenant', populate: { path: 'tenant', select: 'name' } })
+    .populate({ path: 'room', select: 'name floor' })
+    .populate({ path: 'house', select: 'name' });
+  return bills.sort(
+    (a, b) =>
+      collator.compare(a.house?.name ?? '', b.house?.name ?? '') ||
+      (a.room?.floor ?? 0) - (b.room?.floor ?? 0) ||
+      collator.compare(a.room?.name ?? '', b.room?.name ?? ''),
+  );
+}
+
+/**
+ * GET /bills/:id: one bill with everything printed on it: the house, the
+ * room, the family and the period it covers.
+ *
+ * The period starts on the move-in day for a new tenant's first (pro-rated)
+ * month; otherwise it is the whole month.
+ */
+export async function getBill(id) {
+  const bill = await Bill.findById(id)
+    .populate({
+      path: 'tenancy',
+      select: 'tenant startDate dueDay isExisting',
+      populate: { path: 'tenant', select: 'name phone' },
+    })
+    .populate({ path: 'room', select: 'name floor' })
+    .populate({ path: 'house', select: 'name address type' });
+  if (!bill) throw AppError.notFound('Bill not found');
+
+  const monthStart = `${bill.month}-01`;
+  const startISO = bill.tenancy ? dateToISO(bill.tenancy.startDate) : monthStart;
+  const from = !bill.tenancy?.isExisting && startISO > monthStart ? startISO : monthStart;
+  const to = `${bill.month}-${String(daysInMonth(bill.month)).padStart(2, '0')}`;
+
+  return { ...bill.toJSON(), period: { from, to } };
+}

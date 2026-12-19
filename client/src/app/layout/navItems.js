@@ -15,7 +15,7 @@ export const NAV_SECTIONS = [
     items: [
       { label: 'Houses & rooms', short: 'Houses', title: 'Houses', icon: Building2, to: '/houses' },
       { label: 'Tenants', icon: Users, to: '/tenants' },
-      { label: 'Billing', icon: ReceiptIndianRupee, soon: true },
+      { label: 'Billing', icon: ReceiptIndianRupee, to: '/billing' },
     ],
   },
 ];
@@ -23,6 +23,7 @@ export const NAV_SECTIONS = [
 /** Title for the top bar, from the current path. */
 export function pageTitle(pathname) {
   if (pathname.endsWith('/move-in')) return 'Move in';
+  if (pathname.startsWith('/bills/')) return 'Bill';
   for (const section of NAV_SECTIONS) {
     for (const item of section.items) {
       if (!item.to) continue;
