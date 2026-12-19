@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarDays, IndianRupee, NotebookPen, UsersRound } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { CalendarDays, HandCoins, IndianRupee, NotebookPen, UsersRound } from 'lucide-react';
+import { useForm, useWatch } from 'react-hook-form';
+import { useAuth, usePeople } from '../../auth';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { Modal } from '../../../shared/ui/Modal';
@@ -33,16 +34,20 @@ const familyLabel = (row) =>
 
 function PaymentForm({ tenancyId, owes, families, onClose }) {
   const record = useRecordPayment();
+  const { user } = useAuth();
+  const people = usePeople();
   const {
     register,
     handleSubmit,
     setValue,
     getFieldState,
+    control,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(paymentFormSchema),
-    defaultValues: paymentDefaults({ tenancyId, owes }),
+    defaultValues: paymentDefaults({ tenancyId, owes, receivedByName: user?.name ?? '' }),
   });
+  const receivedByName = useWatch({ control, name: 'receivedByName' });
 
   // Choosing a family fills in what they owe, unless an amount was typed already.
   const familyField = register('tenancy', {
@@ -91,6 +96,39 @@ function PaymentForm({ tenancyId, owes, families, onClose }) {
       </div>
 
       <OptionCards legend="Paid by" options={MODE_OPTIONS} columns={2} error={errors.mode?.message} {...register('mode')} />
+
+      <div>
+        <TextField
+          label="Received by"
+          icon={HandCoins}
+          placeholder="Who took the money"
+          autoComplete="off"
+          error={errors.receivedByName?.message}
+          {...register('receivedByName')}
+        />
+        {people.data?.length > 1 && (
+          <div className="mt-2 flex flex-wrap gap-2" aria-label="Pick who received it">
+            {people.data.map((person) => {
+              const picked = person.name.toLowerCase() === receivedByName?.trim().toLowerCase();
+              return (
+                <button
+                  key={person._id}
+                  type="button"
+                  aria-pressed={picked}
+                  onClick={() => setValue('receivedByName', person.name, { shouldValidate: true })}
+                  className={`min-h-9 rounded-full px-3.5 text-sm font-semibold ring-1 transition-colors ${
+                    picked
+                      ? 'bg-navy-900 text-white ring-navy-900'
+                      : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {person.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       <TextField
         label="Note (optional)"

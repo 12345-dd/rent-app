@@ -33,6 +33,31 @@ export function verifyToken(token) {
 }
 
 /**
+ * The person with this name, created the first time the name is used (at
+ * login, or as "received by" on a payment, e.g. your father, who may never log in).
+ *
+ * Find-or-create in one atomic step (an "upsert"). When nobody matches,
+ * MongoDB creates the user from the filter (nameKey) plus `$setOnInsert`
+ * (name). `$setOnInsert` is skipped for existing users, so their display
+ * name is never overwritten by a different capitalisation.
+ */
+export function findOrCreatePerson(name) {
+  return User.findOneAndUpdate(
+    { nameKey: toMatchKey(name) },
+    { $setOnInsert: { name } },
+    { upsert: true, returnDocument: 'after', runValidators: true },
+  );
+}
+
+/** GET /auth/people: everyone who uses the app or received money, A–Z. */
+export async function listPeople() {
+  const people = await User.find({}, { name: 1 }).lean();
+  return people
+    .map((p) => ({ _id: p._id, name: p.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+}
+
+/**
  * Logs in with a name + the shared password and returns { token, user }.
  * A name used for the first time creates that person. The password is checked
  * first, so a wrong password never creates anyone.
@@ -42,15 +67,6 @@ export async function login({ name, password }) {
     throw AppError.unauthorized('Wrong password');
   }
 
-  // Find-or-create in one atomic step (an "upsert"). When nobody matches,
-  // MongoDB creates the user from the filter (nameKey) plus `$setOnInsert`
-  // (name). `$setOnInsert` is skipped for existing users, so their display
-  // name is never overwritten by a different capitalisation.
-  const user = await User.findOneAndUpdate(
-    { nameKey: toMatchKey(name) },
-    { $setOnInsert: { name } },
-    { upsert: true, returnDocument: 'after', runValidators: true },
-  );
-
+  const user = await findOrCreatePerson(name);
   return { token: signToken(user), user: user.toJSON() };
 }

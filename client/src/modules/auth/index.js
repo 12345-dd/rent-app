@@ -6,3 +6,4 @@ export { AuthProvider } from './AuthProvider';
 export { LoginPage } from './LoginPage';
 export { ProtectedRoute } from './ProtectedRoute';
 export { useAuth } from './useAuth';
+export { peopleKey, usePeople } from './queries';

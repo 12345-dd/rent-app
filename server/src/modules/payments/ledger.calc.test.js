@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { allocatePayments, buildStatement, ledgerBalance, unpaidBills } from './ledger.calc.js';
+import { allocatePayments, buildStatement, ledgerBalance, paymentsPerBill, unpaidBills } from './ledger.calc.js';
 
 // Money is in paise: ₹3,500 = 350000.
 const bill = (month, total, extra = {}) => ({ _id: month, month, total, ...extra });
@@ -130,5 +130,44 @@ describe('buildStatement', () => {
   it('has no old-dues line when there were none', () => {
     const rows = buildStatement({ ...input, openingBalance: 0 });
     assert.notEqual(rows[0].kind, 'opening');
+  });
+});
+
+describe('paymentsPerBill', () => {
+  const bills = [
+    { _id: 'dec', month: '2026-12', total: 500000 },
+    { _id: 'nov', month: '2026-11', total: 470000 },
+  ];
+
+  it('pays old dues first, then the oldest bill, splitting a payment across bills', () => {
+    const map = paymentsPerBill({
+      openingBalance: 300000,
+      bills,
+      payments: [
+        { _id: 'p2', amount: 600000, paidOn: '2026-12-20' },
+        { _id: 'p1', amount: 400000, paidOn: '2026-12-15' },
+      ],
+    });
+    // p1 (paid first): ₹3,000 old dues + ₹1,000 of November; p2: ₹3,700 of November, ₹2,300 of December
+    assert.deepEqual(map.get('nov'), [
+      { payment: 'p1', amount: 100000 },
+      { payment: 'p2', amount: 370000 },
+    ]);
+    assert.deepEqual(map.get('dec'), [{ payment: 'p2', amount: 230000 }]);
+  });
+
+  it('uses money paid ahead before the app first, and leaves unpaid bills empty', () => {
+    const map = paymentsPerBill({ openingBalance: -100000, bills, payments: [] });
+    assert.deepEqual(map.get('nov'), [{ payment: null, amount: 100000 }]);
+    assert.deepEqual(map.get('dec'), []);
+  });
+
+  it('agrees with allocatePayments on how much of each bill is paid', () => {
+    const input = { openingBalance: 50000, bills, payments: [{ _id: 'p', amount: 700000, paidOn: '2026-12-01' }] };
+    const map = paymentsPerBill(input);
+    for (const bill of allocatePayments(input).bills) {
+      const paid = map.get(bill._id).reduce((s, part) => s + part.amount, 0);
+      assert.equal(paid, bill.paid);
+    }
   });
 });

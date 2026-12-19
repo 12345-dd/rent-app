@@ -2,8 +2,9 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
 import { formatRupees } from '../../shared/utils/money.js';
 import { listBillsOfTenancies, nextBill } from '../billing/index.js';
+import { findOrCreatePerson } from '../auth/index.js';
 import { getTenancy, listOpenTenancies } from '../tenancies/index.js';
-import { allocatePayments, buildStatement, ledgerBalance, unpaidBills } from './ledger.calc.js';
+import { allocatePayments, buildStatement, ledgerBalance, paymentsPerBill, unpaidBills } from './ledger.calc.js';
 import { Payment } from './payment.model.js';
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
@@ -28,6 +29,7 @@ function toPaymentRows(payments) {
     paidOn: dateToISO(payment.paidOn),
     mode: payment.mode,
     note: payment.note,
+    createdAt: payment.createdAt,
   }));
 }
 
@@ -95,7 +97,23 @@ export async function getLedger(tenancyId, today = todayISO()) {
     payments: paymentRows.map((p) => ({ ...p, receivedBy: receivedBy.get(String(p._id)) })),
   }).reverse(); // newest first
 
-  return { tenancy: tenancy._id, ...summary, statement };
+  // Which payments paid each bill (oldest money pays the oldest dues first),
+  // shown on the bill: "19 Dec · Cash · received by Mayur · ₹1,000".
+  const paymentById = new Map(paymentRows.map((p) => [String(p._id), p]));
+  const perBill = paymentsPerBill({ openingBalance: tenancy.openingBalance ?? 0, bills: billRows, payments: paymentRows });
+  const billPayments = Object.fromEntries(
+    [...perBill].map(([billId, parts]) => [
+      billId,
+      parts.map(({ payment, amount }) => {
+        const p = payment && paymentById.get(payment);
+        return p
+          ? { payment, amount, paidOn: p.paidOn, mode: p.mode, receivedBy: receivedBy.get(payment) }
+          : { payment: null, amount, paidOn: null, mode: null, receivedBy: null }; // paid ahead before the app
+      }),
+    ]),
+  );
+
+  return { tenancy: tenancy._id, ...summary, statement, billPayments };
 }
 
 /**
@@ -161,6 +179,7 @@ export async function recordPayment(input, user) {
     );
   }
 
+  const receiver = input.receivedByName ? await findOrCreatePerson(input.receivedByName) : null;
   const payment = await Payment.create({
     tenancy: tenancy._id,
     house: tenancy.house._id,
@@ -168,7 +187,7 @@ export async function recordPayment(input, user) {
     paidOn: isoToDate(input.paidOn),
     mode: input.mode,
     note: input.note,
-    receivedBy: user.id,
+    receivedBy: receiver?._id ?? user.id,
   });
   return payment;
 }

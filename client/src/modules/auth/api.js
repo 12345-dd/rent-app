@@ -9,3 +9,8 @@ export function login({ name, password }) {
 export function getMe() {
   return api.get('/auth/me');
 }
+
+/** Everyone who uses the app or received money, A–Z. @returns {Promise<{ _id: string, name: string }[]>} */
+export function getPeople() {
+  return api.get('/auth/people');
+}

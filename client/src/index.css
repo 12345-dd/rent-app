@@ -124,9 +124,12 @@
   }
 }
 
-/* Printing a bill (BillPage): A4 margins, and keep its coloured boxes. */
+/* Printing a bill (BillPage): one A4 page, edge to edge. With no page margin
+   the browser has no room for its own date/URL lines, so they don't print;
+   the bill's own padding gives the white space instead. Colours are kept. */
 @page {
-  margin: 12mm;
+  size: A4;
+  margin: 0;
 }
 @media print {
   body {

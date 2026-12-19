@@ -10,6 +10,10 @@ export async function login(req, res) {
   res.json({ success: true, data: result });
 }
 
+export async function people(_req, res) {
+  res.json({ success: true, data: await authService.listPeople() });
+}
+
 export function me(req, res) {
   res.json({ success: true, data: { user: req.user } });
 }

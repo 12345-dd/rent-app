@@ -89,3 +89,38 @@ export function buildStatement({ startISO, openingBalance, bills, payments }) {
   }
   return rows;
 }
+
+/**
+ * Which payments paid each bill, by the same FIFO rule as allocatePayments:
+ * money paid earlier pays the oldest dues first (old dues, then bills by
+ * month). Money paid ahead before the app (a negative opening balance) is
+ * used first and shows with `payment: null`.
+ *
+ * @returns {Map<string, { payment: string|null, amount: number }[]>}  by bill id
+ */
+export function paymentsPerBill({ openingBalance, bills, payments }) {
+  const byPaidDay = (a, b) =>
+    a.paidOn.localeCompare(b.paidOn) || String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''));
+  const credits = [
+    ...(openingBalance < 0 ? [{ payment: null, left: -openingBalance }] : []),
+    ...[...payments].sort(byPaidDay).map((p) => ({ payment: String(p._id), left: p.amount })),
+  ];
+  const debts = [
+    ...(openingBalance > 0 ? [{ id: null, left: openingBalance }] : []),
+    ...[...bills].sort((a, b) => a.month.localeCompare(b.month)).map((b) => ({ id: String(b._id), left: b.total })),
+  ];
+
+  const result = new Map(bills.map((b) => [String(b._id), []]));
+  let c = 0;
+  for (const debt of debts) {
+    while (debt.left > 0 && c < credits.length) {
+      const credit = credits[c];
+      const amount = Math.min(debt.left, credit.left);
+      if (debt.id) result.get(debt.id).push({ payment: credit.payment, amount });
+      debt.left -= amount;
+      credit.left -= amount;
+      if (credit.left === 0) c += 1;
+    }
+  }
+  return result;
+}

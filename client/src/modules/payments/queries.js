@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { peopleKey } from '../auth';
 import * as paymentsApi from './api';
 
 export const paymentKeys = {
@@ -26,7 +27,10 @@ export function usePayments(month) {
 // A payment changes balances everywhere (ledger, status list, month list).
 function useRefreshPayments() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: paymentKeys.all });
+  return () => {
+    queryClient.invalidateQueries({ queryKey: paymentKeys.all });
+    queryClient.invalidateQueries({ queryKey: peopleKey }); // a new "received by" name may have been added
+  };
 }
 
 export function useRecordPayment() {

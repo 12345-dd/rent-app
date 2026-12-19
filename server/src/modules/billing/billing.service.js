@@ -325,7 +325,7 @@ export async function getBill(id) {
   const bill = await Bill.findById(id)
     .populate({
       path: 'tenancy',
-      select: 'tenant startDate dueDay isExisting',
+      select: 'tenant startDate dueDay isExisting status',
       populate: { path: 'tenant', select: 'name phone' },
     })
     .populate({ path: 'room', select: 'name floor' })

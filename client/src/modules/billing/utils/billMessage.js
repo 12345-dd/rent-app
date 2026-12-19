@@ -7,7 +7,7 @@ import { formatRupees } from '../../../shared/utils/money';
  * still unpaid (old dues and other months' bills).
  */
 export function amountsToPay({ bill, ledger }) {
-  if (!ledger) return { thisDue: bill.total, others: [], totalToPay: bill.total };
+  if (!ledger) return { thisDue: bill.total, others: [], totalToPay: bill.total, received: [] };
 
   const thisRow = ledger.unpaid.find((row) => row._id === bill._id);
   const thisDue = thisRow?.due ?? 0;
@@ -18,7 +18,9 @@ export function amountsToPay({ bill, ledger }) {
       .map((row) => ({ label: `${formatMonth(row.month)} bill`, amount: row.due })),
   ];
   const totalToPay = thisDue + others.reduce((sum, row) => sum + row.amount, 0);
-  return { thisDue, others, totalToPay };
+  // The payments that paid this bill (oldest money first), from the rent account.
+  const received = ledger.billPayments?.[bill._id] ?? [];
+  return { thisDue, others, totalToPay, received };
 }
 
 /**
@@ -35,8 +37,9 @@ export function billMessage({ bill, ledger }) {
   const { house, room, period, tenancy } = bill;
   const name = tenancy?.tenant?.name ?? '';
   const where = house?.type === 'flat' ? house?.name : `${house?.name} · ${room?.name}`;
-  const { thisDue, others, totalToPay } = amountsToPay({ bill, ledger });
+  const { thisDue, others, totalToPay, received } = amountsToPay({ bill, ledger });
   const paidOfThis = bill.total - thisDue;
+  const receivedLines = received.map((part) => `• ${receivedText(part)}`);
 
   const lines = [
     `Namaste ${name} ji,`,
@@ -50,11 +53,11 @@ export function billMessage({ bill, ledger }) {
   ];
 
   if (totalToPay <= 0) {
-    lines.push('', 'This bill is already paid. Thank you!');
+    lines.push('', '*Paid in full.*', ...receivedLines, '', 'Thank you!');
     return lines.join('\n');
   }
 
-  if (paidOfThis > 0) lines.push(`Already paid: ${formatRupees(paidOfThis)}`);
+  if (paidOfThis > 0) lines.push(`Already paid: ${formatRupees(paidOfThis)}`, ...receivedLines);
   if (others.length) {
     lines.push('', 'Also unpaid:', ...others.map((row) => `• ${row.label}: ${formatRupees(row.amount)}`));
   }
@@ -62,6 +65,18 @@ export function billMessage({ bill, ledger }) {
 
   lines.push(`Please pay by *${formatDay(bill.dueDate, 'D MMMM YYYY')}*.`, '', 'Thank you!');
   return lines.join('\n');
+}
+
+const MODE = { cash: 'cash', upi: 'UPI' };
+
+/** "₹1,000 received on 19 Dec 2026 (cash) by Mayur" */
+export function receivedText({ amount, paidOn, mode, receivedBy }) {
+  if (!paidOn) return `${formatRupees(amount)} paid ahead before the app`;
+  return [
+    `${formatRupees(amount)} received on ${formatDay(paidOn)}`,
+    mode ? ` (${MODE[mode] ?? mode})` : '',
+    receivedBy ? ` by ${receivedBy}` : '',
+  ].join('');
 }
 
 /**
