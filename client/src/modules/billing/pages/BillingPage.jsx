@@ -19,11 +19,12 @@ import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { OptionCards } from '../../../shared/ui/OptionCards';
 import { TextField } from '../../../shared/ui/TextField';
-import { currentMonth, formatMonth } from '../../../shared/utils/date';
+import { formatMonth, lastMonth } from '../../../shared/utils/date';
 import { formatRupees } from '../../../shared/utils/money';
 import { floorLabel, useHouses } from '../../houses';
 import { BillCard } from '../components/BillCard';
 import { ExtraChargesField } from '../components/ExtraChargesField';
+import { MissingBillsAlert } from '../components/MissingBillsAlert';
 import { useBillingSheet, useGenerateBills, usePreviewBills } from '../queries';
 import { billingDefaults, billingFormSchema, toBillingPayload } from '../schemas';
 
@@ -39,8 +40,9 @@ const SPLIT_OPTIONS = [
  */
 export function BillingPage() {
   const [params, setParams] = useSearchParams();
-  const thisMonth = currentMonth();
-  const month = params.get('month') || thisMonth;
+  // A month is billed after it ends (rent is paid in arrears), so the latest is last month.
+  const latestMonth = lastMonth();
+  const month = params.get('month') || latestMonth;
   const houseId = params.get('house') || '';
   const houses = useHouses();
 
@@ -53,12 +55,15 @@ export function BillingPage() {
         <p className="mt-1 text-slate-500">Rent, electricity and extra charges, one bill per family.</p>
       </div>
 
+      <MissingBillsAlert current={{ house: houseId, month }} />
+
       <div className="grid gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-5 lg:grid-cols-[14rem_1fr]">
         <TextField
           label="Month"
           type="month"
           icon={CalendarDays}
-          max={thisMonth}
+          max={latestMonth}
+          hint={`A month is billed after it ends. Latest: ${formatMonth(latestMonth)}.`}
           value={month}
           onChange={(e) => e.target.value && choose({ month: e.target.value })}
         />

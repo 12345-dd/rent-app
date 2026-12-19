@@ -37,6 +37,11 @@ export function currentMonth() {
   return dayjs().format('YYYY-MM');
 }
 
+/** Last month on this device, e.g. "2026-11" in December: the latest month that can be billed. */
+export function lastMonth() {
+  return dayjs().subtract(1, 'month').format('YYYY-MM');
+}
+
 /** "2026-12" -> "December 2026". */
 export function formatMonth(month) {
   return dayjs(`${month}-01`).format('MMMM YYYY');

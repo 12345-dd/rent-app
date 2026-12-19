@@ -204,3 +204,11 @@ export function listOpenTenanciesInHouse(houseId) {
     .populate({ path: 'tenant', select: 'name members' })
     .populate({ path: 'room', select: 'name floor' });
 }
+
+/** Every current tenancy (active or on notice) in all houses. Used by billing. */
+export function listOpenTenancies() {
+  return Tenancy.find({ status: { $in: ['active', 'notice'] } })
+    .populate({ path: 'tenant', select: 'name' })
+    .populate({ path: 'room', select: 'name floor' })
+    .populate({ path: 'house', select: 'name' });
+}

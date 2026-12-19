@@ -21,3 +21,7 @@ export async function list(req, res) {
 export async function get(req, res) {
   res.json({ success: true, data: await service.getBill(req.params.id) });
 }
+
+export async function overdue(_req, res) {
+  res.json({ success: true, data: await service.listMissingBills() });
+}

@@ -8,6 +8,7 @@ import { billingRequestSchema, listBillsQuery, sheetQuery } from './billing.vali
 export const billingRouter = Router();
 
 billingRouter.get('/sheet', validate(sheetQuery, 'query'), controller.sheet);
+billingRouter.get('/overdue', controller.overdue);
 billingRouter.post('/preview', validate(billingRequestSchema), controller.preview);
 billingRouter.post('/generate', validate(billingRequestSchema), controller.generate);
 

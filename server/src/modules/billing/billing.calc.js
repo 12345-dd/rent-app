@@ -134,3 +134,29 @@ export function dueDateISO(month, dueDay, startISO) {
   const due = `${addMonths(month, 1)}-${String(dueDay).padStart(2, '0')}`;
   return startISO && startISO > due ? startISO : due;
 }
+
+/**
+ * Months whose bill should already exist (its due date has passed) but has
+ * not been made, oldest first. Rent is paid in arrears, so on 19 December the
+ * November bill (due 5 December) is late, the December one is not yet.
+ *
+ * Only months after the last bill count: months before it can no longer be
+ * billed (the billing sheet calls them "already billed for a later month").
+ *
+ * @param {object} p
+ * @param {string} p.startISO         tenancy start date
+ * @param {number} p.dueDay           1–28
+ * @param {string|null} p.lastBilledMonth  latest month with a bill, or null
+ * @param {string} p.today            "YYYY-MM-DD" in India
+ * @returns {{ month: string, dueDate: string }[]}
+ */
+export function missingBillMonths({ startISO, dueDay, lastBilledMonth, today }) {
+  const missing = [];
+  let month = lastBilledMonth ? addMonths(lastBilledMonth, 1) : firstBillableMonth({ startISO });
+  for (;;) {
+    const dueDate = dueDateISO(month, dueDay, startISO);
+    if (dueDate >= today) return missing; // due today or later: not late yet
+    missing.push({ month, dueDate });
+    month = addMonths(month, 1);
+  }
+}

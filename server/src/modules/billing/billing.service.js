@@ -1,13 +1,14 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
-import { dateToISO, daysInMonth, isoToDate, monthLabel } from '../../shared/utils/date.js';
+import { addMonths, dateToISO, daysInMonth, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
 import { findHouseOrThrow } from '../houses/index.js';
-import { listOpenTenanciesInHouse } from '../tenancies/index.js';
+import { listOpenTenancies, listOpenTenanciesInHouse } from '../tenancies/index.js';
 import { Bill } from './bill.model.js';
 import {
   billTotal,
   dueDateISO,
   firstBillableMonth,
+  missingBillMonths,
   rentLine,
   sharedLines,
   submeterLine,
@@ -49,11 +50,17 @@ async function loadSheet(houseId, month) {
   const tenancies = (await listOpenTenanciesInHouse(house._id)).sort(byRoom);
   const ids = tenancies.map((t) => t._id);
 
-  const [bills, laterBills] = await Promise.all([
+  const [bills, laterBills, earlierBills] = await Promise.all([
     Bill.find({ house: house._id, month }).populate({ path: 'tenancy', select: 'tenant', populate: { path: 'tenant', select: 'name' } }).populate({ path: 'room', select: 'name floor' }),
     Bill.find({ tenancy: { $in: ids }, month: { $gt: month } }).select('tenancy month'),
+    // Latest bill before this month, per tenancy: to spot a month that was skipped.
+    Bill.aggregate([
+      { $match: { tenancy: { $in: ids }, month: { $lt: month } } },
+      { $group: { _id: '$tenancy', month: { $max: '$month' } } },
+    ]),
   ]);
   const billedIds = new Set(bills.map((b) => String(b.tenancy._id)));
+  const lastBilledBefore = new Map(earlierBills.map((row) => [String(row._id), row.month]));
 
   const billable = [];
   const notBillable = [];
@@ -62,6 +69,10 @@ async function loadSheet(houseId, month) {
     const startISO = dateToISO(tenancy.startDate);
     const first = firstBillableMonth({ isExisting: tenancy.isExisting, startISO });
     const later = laterBills.find((b) => String(b.tenancy) === String(tenancy._id));
+    // Bills are made month by month. Billing November while October was never
+    // billed would make October impossible to bill later (see `later` above).
+    const lastBefore = lastBilledBefore.get(String(tenancy._id));
+    const nextDue = lastBefore ? addMonths(lastBefore, 1) : first;
 
     if (month < first) {
       notBillable.push({
@@ -72,6 +83,8 @@ async function loadSheet(houseId, month) {
       });
     } else if (later) {
       notBillable.push({ ...summarise(tenancy), reason: `Already billed for ${monthLabel(later.month)}, a later month` });
+    } else if (nextDue < month) {
+      notBillable.push({ ...summarise(tenancy), reason: `Make the ${monthLabel(nextDue)} bill first` });
     } else {
       billable.push({
         ...summarise(tenancy),
@@ -264,4 +277,49 @@ export async function getBill(id) {
   const to = `${bill.month}-${String(daysInMonth(bill.month)).padStart(2, '0')}`;
 
   return { ...bill.toJSON(), period: { from, to } };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * GET /billing/overdue: families whose bill was not made although its due
+ * date has passed, e.g. on 19 December a November bill that was due on 5 December.
+ * One row per family per month, the longest-waiting first.
+ */
+export async function listMissingBills(today = todayISO()) {
+  const tenancies = await listOpenTenancies();
+  const latest = await Bill.aggregate([
+    { $match: { tenancy: { $in: tenancies.map((t) => t._id) } } },
+    { $group: { _id: '$tenancy', month: { $max: '$month' } } },
+  ]);
+  const lastBilled = new Map(latest.map((row) => [String(row._id), row.month]));
+
+  const rows = [];
+  for (const tenancy of tenancies) {
+    const months = missingBillMonths({
+      startISO: dateToISO(tenancy.startDate),
+      dueDay: tenancy.dueDay,
+      lastBilledMonth: lastBilled.get(String(tenancy._id)) ?? null,
+      today,
+    });
+    for (const { month, dueDate } of months) {
+      rows.push({
+        tenancy: tenancy._id,
+        house: { _id: tenancy.house._id, name: tenancy.house.name },
+        room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor },
+        tenant: { _id: tenancy.tenant._id, name: tenancy.tenant.name },
+        month,
+        dueDate,
+        daysLate: Math.round((isoToDate(today) - isoToDate(dueDate)) / DAY_MS),
+      });
+    }
+  }
+
+  return rows.sort(
+    (a, b) =>
+      a.dueDate.localeCompare(b.dueDate) ||
+      collator.compare(a.house.name, b.house.name) ||
+      a.room.floor - b.room.floor ||
+      collator.compare(a.room.name, b.room.name),
+  );
 }

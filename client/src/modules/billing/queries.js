@@ -36,3 +36,11 @@ export function useBill(id) {
     enabled: Boolean(id),
   });
 }
+
+/** Families whose bill was not made although its due date has passed. */
+export function useMissingBills() {
+  return useQuery({
+    queryKey: [...billingKeys.all, 'overdue'],
+    queryFn: billingApi.getOverdue,
+  });
+}

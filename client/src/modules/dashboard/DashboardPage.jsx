@@ -1,6 +1,7 @@
 import { ArrowRight, Building2, CalendarDays, ReceiptIndianRupee, Sparkles, UsersRound, Wallet } from 'lucide-react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth';
+import { MissingBillsAlert } from '../billing';
 import { formatLongDate, greeting } from '../../shared/utils/date';
 
 const SECTIONS = [
@@ -67,6 +68,8 @@ export function DashboardPage() {
           Your houses, rooms and rent will appear here once they are added.
         </p>
       </div>
+
+      <MissingBillsAlert showAllClear />
 
       <div>
         <h2 className="mb-3 flex items-center gap-2 text-sm font-bold tracking-wide text-slate-500 uppercase">

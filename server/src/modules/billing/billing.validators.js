@@ -1,12 +1,15 @@
 import { z } from 'zod';
-import { currentMonth } from '../../shared/utils/date.js';
+import { addMonths, currentMonth, monthLabel } from '../../shared/utils/date.js';
 import { month, objectId, paise, text } from '../../shared/validation/common.js';
 
-/** Bills can be made for this month or earlier, never for a future month. */
-const billingMonth = month('Month').refine(
-  (m) => m <= currentMonth(),
-  'Bills can be made only for this month or earlier',
-);
+/**
+ * Rent is paid in arrears, so a month is billed only after it ends: the
+ * December bill is made from 1 January and paid by the due day in January.
+ */
+const billingMonth = month('Month').refine((m) => m < currentMonth(), {
+  error: (issue) =>
+    `Bills for ${monthLabel(issue.input)} can be made after the month ends, from 1 ${monthLabel(addMonths(issue.input, 1))}`,
+});
 
 /** An extra charge such as cleaning or a repair: a name and an amount. */
 const extraLine = z.object({
