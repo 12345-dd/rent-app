@@ -59,6 +59,14 @@ export const billingRequestSchema = z.object({
     .array(z.object({ tenancy: objectId, amount: paise('Own meter bill') }))
     .max(100)
     .default([]),
+  // Existing families billed for the month before their app start: was that
+  // month's bill already paid (before the app)? Paid ones get a payment too.
+  catchUp: z
+    .array(z.object({ tenancy: objectId, paid: z.boolean({ error: 'Choose paid or not paid' }) }))
+    .max(100)
+    .default([]),
+  // Families who can be billed but are skipped this time: no bill for them now.
+  skip: z.array(objectId).max(100).default([]),
   // Added to every bill in this batch, e.g. cleaning ₹100.
   extras: z.array(extraLine).max(10, 'At most 10 extra charges').default([]),
   // Added to one tenancy's bill only.

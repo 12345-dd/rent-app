@@ -125,7 +125,7 @@ export async function listRentStatus(today = todayISO()) {
   const ids = tenancies.map((t) => t._id);
   const [bills, payments] = await Promise.all([
     listBillsOfTenancies(ids),
-    Payment.find({ tenancy: { $in: ids } }).lean(),
+    Payment.find({ tenancy: { $in: ids } }).populate({ path: 'receivedBy', select: 'name' }).lean(),
   ]);
 
   const byTenancy = (items) => {
@@ -154,6 +154,19 @@ export async function listRentStatus(today = todayISO()) {
       room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor },
       house: { _id: tenancy.house._id, name: tenancy.house.name },
       ...summary,
+      // For the family cards on the Payments page: everything they paid, newest first.
+      totalPaid: totals.paid,
+      payments: (paymentsOf.get(key) ?? [])
+        .map((p) => ({
+          _id: p._id,
+          amount: p.amount,
+          paidOn: dateToISO(p.paidOn),
+          mode: p.mode,
+          note: p.note,
+          receivedBy: p.receivedBy?.name ?? null,
+          createdAt: p.createdAt,
+        }))
+        .sort((a, b) => b.paidOn.localeCompare(a.paidOn) || String(b.createdAt).localeCompare(String(a.createdAt))),
     };
   });
 
@@ -190,6 +203,26 @@ export async function recordPayment(input, user) {
     receivedBy: receiver?._id ?? user.id,
   });
   return payment;
+}
+
+/**
+ * Used by billing, inside its transaction: bills that were already paid
+ * before the app get a payment for their whole amount (cash, received by the
+ * person making the bills).
+ */
+export async function recordPaidBills(list, user, session) {
+  await Payment.insertMany(
+    list.map((item) => ({
+      tenancy: item.tenancy,
+      house: item.house,
+      amount: item.amount,
+      paidOn: isoToDate(item.paidOn),
+      mode: 'cash',
+      note: item.note,
+      receivedBy: user.id,
+    })),
+    { session },
+  );
 }
 
 /** DELETE /payments/:id: removes a payment entered by mistake. */

@@ -14,6 +14,7 @@ import {
   sharedLines,
   splitAmount,
   submeterLine,
+  startOneMonthEarlier,
 } from './billing.calc.js';
 
 // Money is in paise everywhere: ₹3,500 = 350000.
@@ -219,5 +220,15 @@ describe('nextBill', () => {
 
   it('is the first month when nothing is billed yet', () => {
     assert.equal(nextBill({ startISO: '2026-11-06', dueDay: 6, lastBilledMonth: null }).month, '2026-11');
+  });
+});
+
+describe('startOneMonthEarlier', () => {
+  it('moves the app start back one month on the same day', () => {
+    assert.equal(startOneMonthEarlier('2026-12-18'), '2026-11-18');
+    assert.equal(startOneMonthEarlier('2027-01-05'), '2026-12-05');
+  });
+  it('uses the last day when the earlier month is shorter', () => {
+    assert.equal(startOneMonthEarlier('2026-03-31'), '2026-02-28');
   });
 });

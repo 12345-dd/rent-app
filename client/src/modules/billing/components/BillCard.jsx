@@ -9,7 +9,7 @@ const LINE_ICON = { rent: House, electricity: Zap, other: Plus };
  * One bill: room, family, each line with how it was worked out, and the total.
  * Used for the preview (not saved yet) and for bills already generated.
  */
-export function BillCard({ billId, roomName, tenantName, lines, total, dueDate, draft = false }) {
+export function BillCard({ billId, roomName, tenantName, lines, total, dueDate, note, draft = false }) {
   return (
     <article
       className={`flex flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ${draft ? 'ring-brand-200' : 'ring-slate-200/70'}`}
@@ -27,6 +27,8 @@ export function BillCard({ billId, roomName, tenantName, lines, total, dueDate, 
           {draft ? 'Preview' : 'Generated'}
         </span>
       </header>
+
+      {note && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">{note}</p>}
 
       <ul className="mt-3 flex-1 divide-y divide-slate-100 text-sm">
         {lines.map((line, i) => {

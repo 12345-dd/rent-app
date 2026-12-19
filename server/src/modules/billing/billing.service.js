@@ -2,7 +2,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, monthOfISO, todayISO } from '../../shared/utils/date.js';
 import { findHouseOrThrow } from '../houses/index.js';
-import { listOpenTenancies, listOpenTenanciesInHouse } from '../tenancies/index.js';
+import { listOpenTenancies, listOpenTenanciesInHouse, moveStartEarlier } from '../tenancies/index.js';
 import { Bill } from './bill.model.js';
 import {
   billingPeriod,
@@ -14,6 +14,7 @@ import {
   rentLine,
   shortDay,
   sharedLines,
+  startOneMonthEarlier,
   submeterLine,
 } from './billing.calc.js';
 import { reserveNumbers } from './counter.model.js';
@@ -78,7 +79,20 @@ async function loadSheet(houseId, month, today = todayISO()) {
     const nextDue = lastBefore ? addMonths(lastBefore, 1) : first;
     const period = month >= first ? billingPeriod({ startISO, month }) : null;
 
-    if (month < first) {
+    const catchUp = month < first && catchUpStart({ tenancy, month, first, startISO, hasLaterBill: Boolean(later), today });
+    if (catchUp) {
+      // An existing family who lived here in the month before their app
+      // start: that month can be billed now (paid already, or not).
+      billable.push({
+        ...summarise(tenancy),
+        doc: tenancy,
+        startISO: catchUp,
+        period: billingPeriod({ startISO: catchUp, month }),
+        // No meter reading is known from before the app, so no units this month.
+        previousReading: null,
+        catchUp: { appStart: startISO, newStart: catchUp },
+      });
+    } else if (month < first) {
       notBillable.push({
         ...summarise(tenancy),
         reason: tenancy.isExisting
@@ -136,12 +150,30 @@ async function loadSheet(houseId, month, today = todayISO()) {
 }
 
 /**
+ * The new start date if this existing family can be billed for `month`, the
+ * month just before their app start; otherwise null. Not if they have bills
+ * already, if they really moved in later (original move-in date), if they
+ * leave during it, or if that rent month is not over yet.
+ */
+function catchUpStart({ tenancy, month, first, startISO, hasLaterBill, today }) {
+  if (!tenancy.isExisting || hasLaterBill || month !== addMonths(first, -1)) return null;
+  const newStart = startOneMonthEarlier(startISO);
+  if (tenancy.originalMoveInDate && dateToISO(tenancy.originalMoveInDate) > newStart) return null;
+  const period = billingPeriod({ startISO: newStart, month });
+  if (tenancy.lastDate && period.to > dateToISO(tenancy.lastDate)) return null;
+  if (period.next > today) return null;
+  return newStart;
+}
+
+/**
  * Did this family live in the house during `month`? A family that moved in
  * later did not. One that was here before the app did, even when the app
- * started after that month (their share then belongs in their old dues).
+ * started after that month, unless their original move-in date is later.
  */
 function livedThereIn(tenancy, month) {
-  return tenancy.isExisting || monthOfISO(dateToISO(tenancy.startDate)) <= month;
+  if (!tenancy.isExisting) return monthOfISO(dateToISO(tenancy.startDate)) <= month;
+  // An existing family's real move-in date, when it was entered, decides it.
+  return !tenancy.originalMoveInDate || monthOfISO(dateToISO(tenancy.originalMoveInDate)) <= month;
 }
 
 /** GET /billing/sheet: what the billing screen shows before anything is typed. */
@@ -151,7 +183,7 @@ export async function getSheet({ house: houseId, month }) {
     mainMeter: mainMeter.map(({ tenancy, room, tenant, people, status }) => ({ tenancy, room, tenant, people, status })),
     house: { _id: house._id, name: house.name, type: house.type, electricityType: house.electricityType, ratePerUnit: house.ratePerUnit },
     month,
-    billable: billable.map(({ doc, startISO, ...row }) => row),
+    billable: billable.map(({ doc, startISO, ...row }) => ({ ...row, catchUp: row.catchUp ?? null })),
     billed,
     notBillable,
   };
@@ -164,16 +196,33 @@ export async function getSheet({ house: houseId, month }) {
  * recalculated here from the readings, rents and rates.
  */
 async function buildBills(input) {
-  const { house, month, billable, mainMeter } = await loadSheet(input.house, input.month);
-  if (billable.length === 0) {
+  const sheet = await loadSheet(input.house, input.month);
+  const { house, month } = sheet;
+  if (sheet.billable.length === 0) {
     throw AppError.badRequest(`Nobody in ${house.name} can be billed for ${monthLabel(month)}`);
   }
 
-  const known = new Set(billable.map((row) => String(row.tenancy)));
+  const known = new Set(sheet.billable.map((row) => String(row.tenancy)));
   const mentioned = [...input.readings, ...input.roomExtras, ...input.ownMeterBills].map((x) => x.tenancy);
-  if (mentioned.some((id) => !known.has(String(id)))) {
+  if ([...mentioned, ...input.skip, ...input.catchUp.map((c) => c.tenancy)].some((id) => !known.has(String(id)))) {
     throw AppError.conflict('The list of rooms has changed. Refresh the page and try again.');
   }
+
+  // Families skipped this time get no bill now. On the main meter they still
+  // count in the split (their room is lived in), like a family billed later.
+  const skipped = new Set(input.skip.map(String));
+  const billable = sheet.billable.filter((row) => !skipped.has(String(row.tenancy)));
+  if (billable.length === 0) throw AppError.badRequest('Choose at least one family to bill');
+  // Every existing family billed for the month before their app start needs "paid already?" answered.
+  const paidChoice = new Map(input.catchUp.map((c) => [String(c.tenancy), c.paid]));
+  for (const row of billable) {
+    if (row.catchUp && !paidChoice.has(String(row.tenancy))) {
+      throw AppError.badRequest(`Choose whether ${row.tenant.name}'s ${monthLabel(month)} bill was already paid`);
+    }
+  }
+  const mainMeter = sheet.mainMeter.map((row) =>
+    skipped.has(String(row.tenancy)) ? { ...row, status: 'later', reason: 'Skipped this time: no bill made now' } : row,
+  );
 
   // Electricity, by the house's type.
   let electricity = billable.map(() => null);
@@ -181,6 +230,8 @@ async function buildBills(input) {
   let unchargedShares = [];
   if (house.electricityType === 'submeter') {
     electricity = billable.map((row) => {
+      // Before the app there is no meter reading to start from: no units this month.
+      if (row.catchUp) return null;
       const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
       if (!entry) throw AppError.badRequest(`Enter this month's meter reading for ${row.room.name}`);
       if (row.previousReading !== null && entry.reading < row.previousReading) {
@@ -238,6 +289,9 @@ async function buildBills(input) {
       lines,
       total: billTotal(lines),
       dueDate: dueDateISO(month, row.dueDay, row.startISO),
+      // Existing family's month before the app: their start moves back, and
+      // if it was already paid a payment for the whole bill is recorded too.
+      catchUp: row.catchUp ? { ...row.catchUp, paid: paidChoice.get(String(row.tenancy)) } : null,
     };
   });
 
@@ -269,6 +323,11 @@ export async function generateBills(input, user) {
 
   try {
     await runInTransaction(async (session) => {
+      // Existing families billed for the month before their app start: move the start back first.
+      for (const b of bills.filter((x) => x.catchUp)) {
+        await moveStartEarlier(b.tenancy, b.catchUp.appStart, b.catchUp.newStart, session);
+      }
+
       const readings = bills
         .filter((b) => b.reading !== null)
         .map((b) => ({ room: b.room._id, tenancy: b.tenancy, month, reading: b.reading, enteredBy: user.id }));
@@ -291,6 +350,24 @@ export async function generateBills(input, user) {
         })),
         { session },
       );
+
+      // "Already paid": a payment for the whole bill, so it shows as paid.
+      const paid = bills.filter((b) => b.catchUp?.paid && b.total > 0);
+      if (paid.length) {
+        if (!recordPaidBills) throw new Error('No payment recorder registered');
+        await recordPaidBills(
+          paid.map((b) => ({
+            tenancy: b.tenancy,
+            house: house._id,
+            amount: b.total,
+            // Paid before the app: dated the due day, or today if that is later.
+            paidOn: b.dueDate < todayISO() ? b.dueDate : todayISO(),
+            note: `${monthLabel(month)} bill, paid before the app`,
+          })),
+          user,
+          session,
+        );
+      }
     });
   } catch (err) {
     if (err?.code === 11000) {
@@ -431,6 +508,15 @@ export async function deleteBill(id) {
 // Checks other modules add before a bill is deleted (payments: nothing paid
 // toward it yet), so billing doesn't need to know about them.
 const billDeleteGuards = [];
+
+let recordPaidBills = null;
+/**
+ * Registered by payments (billing can't import payments: payments imports
+ * billing). `recorder(list, user, session)` saves one payment per item.
+ */
+export function registerPaidBillRecorder(recorder) {
+  recordPaidBills = recorder;
+}
 
 /** `guard(bill)` throws if the bill must stay. */
 export function registerBillDeleteGuard(guard) {

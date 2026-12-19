@@ -25,6 +25,16 @@ export function firstBillableMonth({ startISO }) {
   return monthOfISO(startISO);
 }
 
+/**
+ * An existing family can be billed one month before their app start: the
+ * start moves back a month on the same day, e.g. 18 Dec -> 18 Nov, so the
+ * "November" rent month 18 Nov – 17 Dec can be billed.
+ * ("2026-12-18") -> "2026-11-18";  ("2026-03-31") -> "2026-02-28".
+ */
+export function startOneMonthEarlier(startISO) {
+  return dayOf(addMonths(monthOfISO(startISO), -1), Number(startISO.slice(8, 10)));
+}
+
 /** Day `day` of `month`, or its last day if shorter: ("2027-02", 31) -> "2027-02-28". */
 function dayOf(month, day) {
   return `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`;

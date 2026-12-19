@@ -10,7 +10,12 @@ registerTenancyStartGuard(assertTenancyHasNoBills);
 
 export { billingRouter, billsRouter } from './billing.routes.js';
 // Used by payments (the ledger and the "next bill" line).
-export { listBillsOfTenancies, registerBillDeleteGuard, sumBillsDueByMonth } from './billing.service.js';
+export {
+  listBillsOfTenancies,
+  registerBillDeleteGuard,
+  registerPaidBillRecorder,
+  sumBillsDueByMonth,
+} from './billing.service.js';
 export { nextBill } from './billing.calc.js';
 // Used by move-out (the final bills).
 export { getBillingPosition, saveFinalBills } from './billing.service.js';

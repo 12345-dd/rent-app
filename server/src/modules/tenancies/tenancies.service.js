@@ -321,3 +321,20 @@ export async function closeTenancy(tenancy, settlement, session) {
   if (result.matchedCount === 0) throw AppError.conflict('This family has already moved out');
   await releaseRoom(tenancy.room._id ?? tenancy.room, tenancy._id, session);
 }
+
+/**
+ * Used by billing when an existing family's month before the app start is
+ * billed ("was November paid?"): their start moves back to `toISO`, so that
+ * month is an ordinary rent month. Only if the start is still `fromISO`, so
+ * two people doing this at once can't move it twice.
+ */
+export async function moveStartEarlier(tenancyId, fromISO, toISO, session) {
+  const result = await Tenancy.updateOne(
+    { _id: tenancyId, isExisting: true, startDate: isoToDate(fromISO) },
+    { $set: { startDate: isoToDate(toISO) } },
+    { session },
+  );
+  if (result.matchedCount !== 1) {
+    throw AppError.conflict('A family\'s start date just changed. Refresh the page and try again.');
+  }
+}

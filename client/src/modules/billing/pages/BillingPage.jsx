@@ -4,6 +4,8 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  CircleCheck,
+  Clock,
   Eye,
   Gauge,
   Info,
@@ -26,7 +28,13 @@ import { BillCard } from '../components/BillCard';
 import { ExtraChargesField } from '../components/ExtraChargesField';
 import { MissingBillsAlert } from '../components/MissingBillsAlert';
 import { useBillingSheet, useGenerateBills, usePreviewBills } from '../queries';
-import { billingDefaults, billingFormSchema, toBillingPayload } from '../schemas';
+import { billingDefaults, billingFormSchema, needsMainBill, toBillingPayload } from '../schemas';
+
+/** "Was this bill already paid?" for an existing family's month before the app. */
+const PAID_OPTIONS = [
+  { value: 'yes', label: 'Already paid', description: 'Rent + electricity, marked paid', icon: CircleCheck },
+  { value: 'no', label: 'Not paid yet', description: 'They owe this bill', icon: Clock },
+];
 
 const SPLIT_OPTIONS = [
   { value: 'room', label: 'Equally', description: 'Same amount for every room', icon: Split },
@@ -205,7 +213,6 @@ function BillingForm({ sheet, month, onGenerated }) {
   const hasShared = house.electricityType === 'shared';
   // In a shared-meter house, rooms with their own meter are left out of the main bill's split.
   const onMainMeter = hasShared ? billable.filter((row) => !row.room.ownMeter) : [];
-  const hasMainMeter = onMainMeter.length > 0;
   const preview = usePreviewBills();
   const generate = useGenerateBills();
   const [previewData, setPreviewData] = useState(null);
@@ -219,9 +226,14 @@ function BillingForm({ sheet, month, onGenerated }) {
     getFieldState,
     formState: { errors, isSubmitted },
   } = useForm({
-    resolver: zodResolver(billingFormSchema({ hasSubmeter, hasShared, hasMainMeter })),
+    resolver: zodResolver(billingFormSchema({ hasSubmeter, hasShared })),
     defaultValues: billingDefaults(billable),
   });
+  // Who is switched to "Make bill"; the rest are skipped this time.
+  const rows = useWatch({ control, name: 'rows' });
+  const billedCount = rows.filter((r) => r.include).length;
+  const skippedIds = new Set(rows.filter((r) => !r.include).map((r) => r.tenancy));
+  const hasMainMeter = needsMainBill(rows, hasShared);
 
   // After a failed "Preview", re-check a wrong field while it is corrected.
   useEffect(
@@ -235,7 +247,7 @@ function BillingForm({ sheet, month, onGenerated }) {
     [subscribe, getFieldState, trigger],
   );
 
-  const payloadFrom = (data) => toBillingPayload(data, { house: house._id, month, hasSubmeter, hasShared, hasMainMeter });
+  const payloadFrom = (data) => toBillingPayload(data, { house: house._id, month, hasSubmeter, hasShared });
 
   function onPreview(data) {
     preview.mutate(payloadFrom(data), {
@@ -264,8 +276,15 @@ function BillingForm({ sheet, month, onGenerated }) {
       <form onSubmit={handleSubmit(onPreview)} noValidate className={`space-y-5 ${previewData ? 'hidden' : ''}`}>
         <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-6">
           <h2 className="text-lg font-extrabold text-navy-900">
-            {billable.length} {billable.length === 1 ? 'family' : 'families'} to bill for {formatMonth(month)}
+            {billable.length} {billable.length === 1 ? 'family' : 'families'} can be billed for {formatMonth(month)}
           </h2>
+          {billable.length > 1 && (
+            <p className="text-sm font-semibold text-slate-600">
+              {billedCount === billable.length
+                ? 'All switched to Make bill. Switch off anyone you want to skip this time.'
+                : `Making ${billedCount} of ${billable.length} bills. Skipped families get no bill now.`}
+            </p>
+          )}
           <p className="text-sm text-slate-500">
             {hasSubmeter && `Read each room's meter and type the number. ${formatRupees(house.ratePerUnit)} per unit.`}
             {hasShared &&
@@ -319,6 +338,7 @@ function BillingForm({ sheet, month, onGenerated }) {
                     {m.room.name} · {m.tenant.name} · {m.people} {m.people === 1 ? 'person' : 'people'}
                     {m.status === 'billed' && ' · billed already'}
                     {m.status === 'later' && ' · not billed now'}
+                    {m.status === 'now' && skippedIds.has(m.tenancy) && ' · skipped'}
                   </li>
                 ))}
               </ul>
@@ -335,13 +355,16 @@ function BillingForm({ sheet, month, onGenerated }) {
         </div>
 
         <ErrorBox error={preview.error} />
-        {isSubmitted && Object.keys(errors).length > 0 && (
+        {errors.noneIncluded && billedCount === 0 && (
+          <p className="text-sm font-semibold text-red-600">{errors.noneIncluded.message}</p>
+        )}
+        {isSubmitted && Object.keys(errors).some((key) => key !== 'noneIncluded') && (
           <p className="text-sm font-semibold text-red-600">Some fields need fixing. They are marked in red above.</p>
         )}
 
         <Button type="submit" variant="primary" size="lg" fullWidth loading={preview.isPending}>
           <Eye size={20} aria-hidden="true" />
-          Preview {billable.length} {billable.length === 1 ? 'bill' : 'bills'}
+          Preview {billedCount} {billedCount === 1 ? 'bill' : 'bills'}
         </Button>
       </form>
 
@@ -371,6 +394,12 @@ function BillingForm({ sheet, month, onGenerated }) {
                 lines={bill.lines}
                 total={bill.total}
                 dueDate={bill.dueDate}
+                note={
+                  bill.catchUp &&
+                  (bill.catchUp.paid
+                    ? 'Already paid before the app: a payment for the whole bill is recorded, so it shows as paid.'
+                    : 'Not paid yet: they owe this bill.')
+                }
               />
             ))}
           </div>
@@ -419,14 +448,31 @@ function BillingForm({ sheet, month, onGenerated }) {
 /** One family being billed: who, rent, the reading (submeter) and charges just for them. */
 function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, control, register, errors }) {
   const reading = useWatch({ control, name: `rows.${index}.reading` });
+  const include = useWatch({ control, name: `rows.${index}.include` });
   const rowErrors = errors.rows?.[index] ?? {};
 
   const typed = /^\d+$/.test(String(reading ?? '').trim()) ? Number(reading) : null;
   const units = typed !== null && row.previousReading !== null ? typed - row.previousReading : null;
 
   return (
-    <li className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200 sm:p-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+    <li
+      className={`rounded-xl p-3 transition-colors sm:p-4 ${include ? 'bg-slate-50 ring-1 ring-slate-200' : 'border border-dashed border-slate-300 bg-white'}`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <label className="flex cursor-pointer items-center gap-2.5 select-none">
+          <input type="checkbox" className="peer sr-only" {...register(`rows.${index}.include`)} />
+          <span
+            aria-hidden="true"
+            className="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+          />
+          <span className={`text-sm font-bold ${include ? 'text-emerald-700' : 'text-slate-500'}`}>
+            {include ? 'Make bill' : 'Skip this time'}
+          </span>
+        </label>
+        {!include && <span className="text-xs text-slate-500">No bill for them now. They stay in the list for next time.</span>}
+      </div>
+
+      <div className={`mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 ${include ? '' : 'opacity-50'}`}>
         <div className="min-w-0">
           <p className="font-extrabold text-navy-900">
             {row.room.name}
@@ -445,7 +491,28 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
         </p>
       </div>
 
-      {hasSubmeter && (
+      {include && row.catchUp && (
+        <div className="mt-3 space-y-3 rounded-xl bg-amber-50 p-3 ring-1 ring-amber-200">
+          <p className="text-sm text-amber-900">
+            <span className="font-bold">Existing family, in the app from {formatDay(row.catchUp.appStart)}.</span> They lived
+            here in {formatDay(row.period.from, 'D MMM')} – {formatDay(row.period.to, 'D MMM')}, so this month can be billed now.
+            {hasSubmeter && ' There is no meter reading from before the app: add the electricity as a charge just for this family below.'}
+          </p>
+          <OptionCards
+            legend={`Was this bill already paid?`}
+            options={PAID_OPTIONS}
+            columns={2}
+            error={rowErrors.paid?.message}
+            {...register(`rows.${index}.paid`)}
+          />
+          <p className="text-xs text-amber-800">
+            Their app start moves to {formatDay(row.catchUp.newStart)} when the bill is made. If their old dues already include
+            this rent, lower them after (Tenants → Edit rent terms).
+          </p>
+        </div>
+      )}
+
+      {include && hasSubmeter && !row.catchUp && (
         <div className="mt-3 grid items-start gap-3 sm:grid-cols-[1fr_1fr]">
           <TextField
             label={row.previousReading === null ? "This month's reading" : `Reading now (last: ${row.previousReading})`}
@@ -474,7 +541,7 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
         </div>
       )}
 
-      {ownMeter && (
+      {include && ownMeter && (
         <TextField
           label="Own meter bill"
           icon={IndianRupee}
@@ -487,7 +554,7 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
         />
       )}
 
-      <div className="mt-3">
+      <div className={`mt-3 ${include ? '' : 'hidden'}`}>
         <ExtraChargesField
           control={control}
           register={register}
