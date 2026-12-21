@@ -76,12 +76,9 @@ function checkIdProof(data, ctx) {
  */
 export function moveInFormSchema({ isExisting, hasSubmeter }) {
   const today = todayISO();
+  // An existing family's start is worked out from "living here since" (rentMonthStart).
   const startDate = isExisting
-    ? z
-        .string()
-        .min(1, 'Enter the start date')
-        .refine((d) => d <= today, 'The start date cannot be in the future')
-        .refine((d) => d >= addDaysISO(today, -31), 'The start date must be within the last month')
+    ? z.string()
     : z
         .string()
         .min(1, 'Enter the move-in date')
@@ -92,7 +89,12 @@ export function moveInFormSchema({ isExisting, hasSubmeter }) {
     .object({
       ...tenantFields(!isExisting),
       startDate,
-      originalMoveInDate: z.string().refine((d) => d === '' || d <= today, 'This date cannot be in the future'),
+      originalMoveInDate: isExisting
+        ? z
+            .string()
+            .min(1, 'Enter the date they moved in')
+            .refine((d) => d <= today, 'This date cannot be in the future')
+        : z.string(),
       rent: rupeesField('rent', { min: 100 }),
       dueDay: wholeNumber('due day', { min: 1, max: 28 }),
       noticePeriodDays: wholeNumber('notice period', { min: 0, max: 180 }),
@@ -113,13 +115,6 @@ export function moveInFormSchema({ isExisting, hasSubmeter }) {
       }
       if (isExisting && data.balanceKind !== 'none' && data.balanceAmount <= 0) {
         ctx.addIssue({ code: 'custom', path: ['balanceAmount'], message: 'Enter the amount' });
-      }
-      if (isExisting && data.originalMoveInDate && data.originalMoveInDate > data.startDate) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['originalMoveInDate'],
-          message: 'This must be on or before the start date',
-        });
       }
     });
 }
@@ -169,7 +164,6 @@ export function toMoveInPayload(data, { roomId, isExisting }) {
     isExisting,
     room: roomId,
     tenant: toTenantPayload(data),
-    startDate: data.startDate,
     rent: data.rent,
     dueDay: data.dueDay,
     noticePeriodDays: data.noticePeriodDays,
@@ -180,6 +174,7 @@ export function toMoveInPayload(data, { roomId, isExisting }) {
     const paid = data.depositAmount > 0;
     return {
       ...common,
+      startDate: data.startDate,
       deposit: {
         amount: data.depositAmount,
         mode: paid ? data.depositMode : null,
@@ -191,7 +186,8 @@ export function toMoveInPayload(data, { roomId, isExisting }) {
   const sign = { none: 0, owe: 1, advance: -1 }[data.balanceKind];
   return {
     ...common,
-    originalMoveInDate: data.originalMoveInDate || null,
+    // The server works out their app start from this (rentMonthStart).
+    originalMoveInDate: data.originalMoveInDate,
     openingBalance: sign * data.balanceAmount,
     // Paid before the app: only the amount is asked (how and when are optional
     // in the spec, and usually long forgotten).

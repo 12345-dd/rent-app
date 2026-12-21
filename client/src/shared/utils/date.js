@@ -56,3 +56,17 @@ export function addMonthsTo(month, count) {
 export function monthName(month) {
   return dayjs(`${month}-01`).format('MMMM');
 }
+
+/**
+ * Same rule as the server (shared/utils/date.js): an existing family's rent
+ * month running today, from the day they moved in. Living here since
+ * 16 Jan 2024, on 21 Dec 2026 -> "2026-12-16"; on 10 Dec -> "2026-11-16".
+ * Moved in this month: that day itself.
+ */
+export function rentMonthStart(sinceISO, today = todayISO()) {
+  if (sinceISO.slice(0, 7) === today.slice(0, 7)) return sinceISO;
+  const day = Number(sinceISO.slice(8, 10));
+  const onDay = (month) => dayjs(`${month}-01`).date(Math.min(day, dayjs(`${month}-01`).daysInMonth())).format('YYYY-MM-DD');
+  const thisMonth = onDay(today.slice(0, 7));
+  return thisMonth <= today ? thisMonth : onDay(addMonthsTo(today.slice(0, 7), -1));
+}

@@ -74,6 +74,21 @@ export function daysInMonth(month) {
   return new Date(Date.UTC(year, m, 0)).getUTCDate();
 }
 
+/**
+ * An existing family's rent month that is running today, from the day they
+ * first moved in: living here since 16 Jan 2024, on 21 Dec 2026 -> "2026-12-16"
+ * (their months run 16th to 15th); on 10 Dec 2026 -> "2026-11-16". Moved in
+ * this calendar month: that day itself. A day the month doesn't have (31st)
+ * becomes its last day.
+ */
+export function rentMonthStart(sinceISO, today = todayISO()) {
+  if (monthOfISO(sinceISO) === monthOfISO(today)) return sinceISO;
+  const day = Number(sinceISO.slice(8, 10));
+  const onDay = (month) => `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`;
+  const thisMonth = onDay(monthOfISO(today));
+  return thisMonth <= today ? thisMonth : onDay(addMonths(monthOfISO(today), -1));
+}
+
 const monthFormatter = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonthFormatter = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' });
 

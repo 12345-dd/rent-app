@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { addDaysISO, addMonths, currentMonth, daysInMonth, isValidISODate, monthLabel, todayISO } from './date.js';
+import { addDaysISO, addMonths, currentMonth, daysInMonth, isValidISODate, monthLabel, rentMonthStart, todayISO } from './date.js';
 
 describe('todayISO', () => {
   it('is the date in India, not in UTC', () => {
@@ -40,6 +40,26 @@ describe('isValidISODate', () => {
     assert.equal(isValidISODate('2026-02-30'), false);
     assert.equal(isValidISODate('18-12-2026'), false);
     assert.equal(isValidISODate(''), false);
+  });
+});
+
+describe('rentMonthStart (existing families)', () => {
+  it('is this month on their move-in day once that day has come', () => {
+    assert.equal(rentMonthStart('2024-01-16', '2026-12-21'), '2026-12-16');
+    assert.equal(rentMonthStart('2024-01-16', '2026-12-16'), '2026-12-16');
+  });
+
+  it('is last month on their day before that day comes', () => {
+    assert.equal(rentMonthStart('2024-01-16', '2026-12-10'), '2026-11-16');
+    assert.equal(rentMonthStart('2024-03-20', '2027-01-05'), '2026-12-20');
+  });
+
+  it('is the move-in day itself when they moved in this month', () => {
+    assert.equal(rentMonthStart('2026-12-05', '2026-12-21'), '2026-12-05');
+  });
+
+  it("uses the month's last day when it has no such day", () => {
+    assert.equal(rentMonthStart('2025-01-31', '2026-12-21'), '2026-11-30');
   });
 });
 

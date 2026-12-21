@@ -3,7 +3,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { detectFileType } from '../../shared/http/upload.js';
 import { deleteFile, openFile, saveFile } from '../../shared/storage/privateFiles.js';
-import { addDaysISO, dateToISO, isoToDate, todayISO } from '../../shared/utils/date.js';
+import { addDaysISO, dateToISO, isoToDate, rentMonthStart, todayISO } from '../../shared/utils/date.js';
 import { claimVacantRoom, getRoomWithHouse, releaseRoom, roomHasMeter, setRoomNotice } from '../houses/index.js';
 import { Tenancy } from './tenancy.model.js';
 import { Tenant } from './tenant.model.js';
@@ -98,7 +98,8 @@ export async function moveIn(input, file, user) {
             tenant: tenant._id,
             isExisting: input.isExisting,
             originalMoveInDate: input.isExisting && input.originalMoveInDate ? isoToDate(input.originalMoveInDate) : null,
-            startDate: isoToDate(input.startDate),
+            // Existing family: from the rent month running now, counted from the day they moved in.
+            startDate: isoToDate(input.isExisting ? rentMonthStart(input.originalMoveInDate) : input.startDate),
             rent: input.rent,
             dueDay: input.dueDay,
             noticePeriodDays: input.noticePeriodDays,

@@ -164,22 +164,17 @@ const newMoveInSchema = z.object({
 
 /**
  * A family that already lived here before the app.
- * The app takes over on startDate (best: their usual rent day): rent months
- * run from that day, and openingBalance carries whatever they owed (or had
- * paid ahead) on that day.
+ * Their rent months run from the day they first moved in (originalMoveInDate):
+ * the app takes over at the rent month running now (the service works it
+ * out), and openingBalance carries whatever they owed (or had paid ahead)
+ * before it.
  */
 const existingMoveInSchema = z
   .object({
     isExisting: z.literal(true),
     tenant: existingTenantSchema,
     ...termsFields,
-    originalMoveInDate: isoDate('Original move-in date')
-      .refine(notFuture, 'Original move-in date cannot be in the future')
-      .nullable()
-      .default(null),
-    startDate: isoDate('Start date')
-      .refine(notFuture, 'Start date cannot be in the future')
-      .refine((iso) => iso >= addDaysISO(todayISO(), -31), 'Start date must be within the last month'),
+    originalMoveInDate: isoDate('Living here since').refine(notFuture, 'Living here since cannot be in the future'),
     openingBalance: signedPaise('Opening balance'),
     deposit: z.object({
       amount: paise('Deposit'),
@@ -189,11 +184,7 @@ const existingMoveInSchema = z
         .nullable()
         .default(null),
     }),
-  })
-  .refine(
-    (data) => !data.originalMoveInDate || data.originalMoveInDate <= data.startDate,
-    { path: ['originalMoveInDate'], message: 'Original move-in date must be on or before the start date' },
-  );
+  });
 
 /** POST /api/tenancies/move-in. `isExisting` picks which set of rules applies. */
 export const moveInSchema = z.discriminatedUnion(

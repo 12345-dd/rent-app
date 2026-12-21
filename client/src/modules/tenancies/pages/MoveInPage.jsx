@@ -7,6 +7,7 @@ import {
   DoorOpen,
   Gauge,
   IndianRupee,
+  Info,
   Pencil,
   ShieldCheck,
 } from 'lucide-react';
@@ -18,7 +19,7 @@ import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { OptionCards } from '../../../shared/ui/OptionCards';
 import { SelectField } from '../../../shared/ui/SelectField';
 import { TextField } from '../../../shared/ui/TextField';
-import { addDaysISO, formatDay, todayISO } from '../../../shared/utils/date';
+import { addDaysISO, addMonthsTo, formatDay, rentMonthStart, todayISO } from '../../../shared/utils/date';
 import { formatRupees, parseRupees } from '../../../shared/utils/money';
 import { ordinal } from '../../../shared/utils/ordinal';
 import { formatPhone } from '../../../shared/utils/phone';
@@ -143,12 +144,14 @@ function MoveInForm({ house, room }) {
 
   // A family's rent month runs from the day they move in (joined 6 Nov -> pays on 6 Dec),
   // so the due day follows the start date, unless someone picked a due day by hand.
-  const startDateField = register('startDate', {
-    onChange: (event) => {
-      const day = Number(String(event.target.value).slice(8, 10));
-      if (day && !getFieldState('dueDay').isDirty) setValue('dueDay', String(Math.min(day, 28)));
-    },
-  });
+  // Existing family: their rent months run from the day they first moved in
+  // (lived here since 16 Jan 2024 -> pays on the 16th).
+  const followDueDay = (event) => {
+    const day = Number(String(event.target.value).slice(8, 10));
+    if (day && !getFieldState('dueDay').isDirty) setValue('dueDay', String(Math.min(day, 28)));
+  };
+  const startDateField = register('startDate', { onChange: followDueDay });
+  const sinceField = register('originalMoveInDate', { onChange: followDueDay });
 
   // When "Next" finds a mistake, re-check that field as it is corrected, so
   // the red message goes away while typing. (By default React Hook Form only
@@ -270,6 +273,7 @@ function MoveInForm({ house, room }) {
             <TermsStep
               register={register}
               startDateField={startDateField}
+              sinceField={sinceField}
               control={control}
               errors={errors}
               isExisting={isExisting}
@@ -358,8 +362,32 @@ function Stepper({ step, onStepClick }) {
   );
 }
 
-function TermsStep({ register, startDateField, control, errors, isExisting, hasSubmeter }) {
-  const [depositAmount, balanceKind] = useWatch({ control, name: ['depositAmount', 'balanceKind'] });
+/** What "living here since" means for billing: which rent month the app starts with. */
+function SinceNote({ since, dueDay }) {
+  const start = rentMonthStart(since);
+  const end = addDaysISO(addMonthsTo(start.slice(0, 7), 1) + start.slice(7), -1);
+  // The rent month before: billed on the Billing page (paid already, or not), if they lived here then.
+  const before = addMonthsTo(start.slice(0, 7), -1) + start.slice(7);
+  const livedBefore = since <= before;
+  return (
+    <p className="mt-3 flex items-start gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-navy-900 ring-1 ring-brand-100">
+      <Info size={16} className="mt-0.5 shrink-0 text-brand-700" aria-hidden="true" />
+      <span>
+        Rent months run {formatDay(start, 'D MMM')} – {formatDay(end, 'D MMM')}, rent due on the {ordinal(Number(dueDay))}. The app bills
+        from <b>{formatDay(start)}</b>.
+        {livedBefore
+          ? ` The month before (${formatDay(before, 'D MMM')} – ${formatDay(addDaysISO(start, -1), 'D MMM')}) can be billed on the Billing page as paid or not paid; anything owed from before that goes in Old dues below.`
+          : ''}
+      </span>
+    </p>
+  );
+}
+
+function TermsStep({ register, startDateField, sinceField, control, errors, isExisting, hasSubmeter }) {
+  const [depositAmount, balanceKind, since, dueDay] = useWatch({
+    control,
+    name: ['depositAmount', 'balanceKind', 'originalMoveInDate', 'dueDay'],
+  });
   const today = todayISO();
   const depositPaid = (parseRupees(depositAmount || '0') ?? 0) > 0;
 
@@ -370,32 +398,33 @@ function TermsStep({ register, startDateField, control, errors, isExisting, hasS
           title="Dates"
           hint={
             isExisting
-              ? 'Rent months run from this date (from the 1st: whole calendar months). Each month is paid after it is complete.'
+              ? 'Rent months run from the day they moved in: living here since 16 Jan, they pay on the 16th for the month before.'
               : 'Rent months run from the move-in day, always at full rent: moving in on 6 Nov, they pay on 6 Dec for 6 Nov – 5 Dec.'
           }
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          {isExisting && (
+          {isExisting ? (
             <TextField
-              label="Living here since (optional)"
+              label="Living here since"
               type="date"
               icon={CalendarDays}
               max={today}
-              hint="For the record only"
               error={errors.originalMoveInDate?.message}
-              {...register('originalMoveInDate')}
+              {...sinceField}
+            />
+          ) : (
+            <TextField
+              label="Move-in date"
+              type="date"
+              icon={CalendarDays}
+              min={today}
+              max={addDaysISO(today, 90)}
+              error={errors.startDate?.message}
+              {...startDateField}
             />
           )}
-          <TextField
-            label={isExisting ? 'App start date' : 'Move-in date'}
-            type="date"
-            icon={CalendarDays}
-            min={isExisting ? addDaysISO(today, -31) : today}
-            max={isExisting ? today : addDaysISO(today, 90)}
-            error={errors.startDate?.message}
-            {...startDateField}
-          />
         </div>
+        {isExisting && since && since <= today && <SinceNote since={since} dueDay={dueDay} />}
       </div>
 
       <div>
@@ -422,7 +451,11 @@ function TermsStep({ register, startDateField, control, errors, isExisting, hasS
         <div>
           <SectionTitle
             title="Meter reading"
-            hint={isExisting ? 'The reading from the start of this month, so the whole month is billed.' : 'The reading on the move-in day.'}
+            hint={
+              isExisting
+                ? `The reading on ${since && since <= today ? formatDay(rentMonthStart(since), 'D MMM') : 'the start of this rent month'}, or the closest you have.`
+                : 'The reading on the move-in day.'
+            }
           />
           <TextField
             label="Starting meter reading"
@@ -539,10 +572,14 @@ function ReviewStep({ control, house, room, isExisting, photo, onEdit }) {
 
       <ReviewGroup title="Rent & deposit" onEdit={() => onEdit(3)}>
         <ReviewRow label="Room" value={`${room.name} · ${house.name}`} />
-        {isExisting && v.originalMoveInDate && (
-          <ReviewRow label="Living here since" value={formatDay(v.originalMoveInDate)} />
+        {isExisting ? (
+          <>
+            <ReviewRow label="Living here since" value={formatDay(v.originalMoveInDate)} />
+            <ReviewRow label="Billed from" value={`${formatDay(rentMonthStart(v.originalMoveInDate))} (this rent month)`} />
+          </>
+        ) : (
+          <ReviewRow label="Move-in date" value={formatDay(v.startDate)} />
         )}
-        <ReviewRow label={isExisting ? 'App start date' : 'Move-in date'} value={formatDay(v.startDate)} />
         <ReviewRow label="Rent" value={`${rupees(v.rent)} / month, due on the ${ordinal(Number(v.dueDay))}`} />
         <ReviewRow label="Notice period" value={v.noticePeriodDays === '0' ? 'None' : `${v.noticePeriodDays} days`} />
         {roomHasMeter(house, room) && <ReviewRow label="Starting meter reading" value={v.startMeterReading} />}
