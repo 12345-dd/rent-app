@@ -12,6 +12,6 @@ registerPaidBillRecorder(recordPaidBills);
 
 export { paymentsRouter } from './payments.routes.js';
 // Used by the dashboard.
-export { listRecentPayments, listRentStatus, paidOfBillsDueIn, sumPaymentsByMonth } from './payments.service.js';
+export { listRecentPayments, listRentStatus, sumPaymentsByMonth } from './payments.service.js';
 // Used by move-out.
 export { getAccountBalance } from './payments.service.js';

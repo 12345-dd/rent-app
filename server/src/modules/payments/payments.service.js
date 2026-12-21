@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
 import { formatRupees } from '../../shared/utils/money.js';
-import { listBillsOfTenancies, nextBill, tenanciesWithBillsDueIn } from '../billing/index.js';
+import { listBillsOfTenancies, nextBill } from '../billing/index.js';
 import { findOrCreatePerson } from '../auth/index.js';
 import { getTenancy, listOpenTenancies } from '../tenancies/index.js';
 import { allocatePayments, buildStatement, ledgerBalance, paymentsPerBill, unpaidBills } from './ledger.calc.js';
@@ -223,38 +223,6 @@ export async function recordPaidBills(list, user, session) {
     })),
     { session },
   );
-}
-
-/**
- * Dashboard: of the bills due in `month`, how much is paid (payments are
- * matched oldest dues first, as in the rent account), how much was taken from
- * the deposit of a family who moved out, and how much is still unpaid.
- */
-export async function paidOfBillsDueIn(month) {
-  const ids = await tenanciesWithBillsDueIn(month);
-  const result = { paid: 0, fromDeposit: 0, unpaid: 0 };
-  if (ids.length === 0) return result;
-
-  const [tenancies, bills, payments] = await Promise.all([
-    Promise.all(ids.map((id) => getTenancy(id))),
-    listBillsOfTenancies(ids),
-    Payment.find({ tenancy: { $in: ids } }).lean(),
-  ]);
-  for (const tenancy of tenancies) {
-    const key = String(tenancy._id);
-    const { bills: allocated } = allocatePayments({
-      openingBalance: tenancy.openingBalance ?? 0,
-      bills: toBillRows(bills.filter((b) => String(b.tenancy) === key)),
-      payments: toPaymentRows(payments.filter((p) => String(p.tenancy) === key)),
-    });
-    for (const bill of allocated.filter((b) => b.dueDate.startsWith(month))) {
-      result.paid += bill.paid;
-      // A family who moved out was settled from the deposit: nothing is left unpaid.
-      if (tenancy.status === 'closed') result.fromDeposit += bill.due;
-      else result.unpaid += bill.due;
-    }
-  }
-  return result;
 }
 
 /** DELETE /payments/:id: removes a payment entered by mistake. */

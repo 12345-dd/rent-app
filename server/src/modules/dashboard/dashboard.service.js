@@ -1,7 +1,7 @@
 import { addMonths, currentMonth, todayISO } from '../../shared/utils/date.js';
 import { sumBillsDueByMonth } from '../billing/index.js';
 import { countHousesAndRooms } from '../houses/index.js';
-import { listRecentPayments, listRentStatus, paidOfBillsDueIn, sumPaymentsByMonth } from '../payments/index.js';
+import { listRecentPayments, listRentStatus, sumPaymentsByMonth } from '../payments/index.js';
 import { listOpenTenancies } from '../tenancies/index.js';
 
 const HISTORY_MONTHS = 6;
@@ -19,14 +19,13 @@ export async function getDashboard(today = todayISO()) {
   const month = currentMonth(new Date(`${today}T12:00:00Z`));
   const firstMonth = addMonths(month, -(HISTORY_MONTHS - 1));
 
-  const [counts, tenancies, status, due, collected, recentPayments, billsPaid] = await Promise.all([
+  const [counts, tenancies, status, due, collected, recentPayments] = await Promise.all([
     countHousesAndRooms(),
     listOpenTenancies(),
     listRentStatus(today),
     sumBillsDueByMonth(firstMonth, month),
     sumPaymentsByMonth(firstMonth, month),
     listRecentPayments(5),
-    paidOfBillsDueIn(month),
   ]);
 
   const owing = status.filter((row) => row.balance > 0);
@@ -55,8 +54,6 @@ export async function getDashboard(today = todayISO()) {
       bills: inMonth(due, month).count,
       collected: inMonth(collected, month).total,
       payments: inMonth(collected, month).count,
-      // Of the bills due this month: paid, taken from a deposit at move-out, still unpaid.
-      billsPaid,
     },
     owed: {
       total: owing.reduce((s, row) => s + row.balance, 0),
