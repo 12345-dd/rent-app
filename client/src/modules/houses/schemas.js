@@ -22,7 +22,7 @@ export const houseFormSchema = (isNew) =>
       flatMeter: z.string().trim().max(30, 'Meter number is too long'),
     })
     .superRefine((data, ctx) => {
-      // Submeter: every room. Shared: rooms with their own meter.
+      // Submeter: every room's rate. Shared: the main meter's rate.
       if (data.electricityType !== 'none' && data.ratePerUnit <= 0) {
         ctx.addIssue({
           code: 'custom',
@@ -56,7 +56,8 @@ export function toHousePayload(data, isNew) {
   };
 }
 
-export const roomFormSchema = z.object({
+export const roomFormSchema = z
+  .object({
   name: z.string().trim().min(1, 'Enter the room name').max(40, 'Name is too long'),
   // The <select> is registered with valueAsNumber, so this arrives as a number.
   floor: z.number({ error: 'Choose a floor' }).int().min(MIN_FLOOR).max(MAX_FLOOR),
@@ -65,4 +66,13 @@ export const roomFormSchema = z.object({
   meterNumber: z.string().trim().max(30, 'Meter number is too long'),
   // Radio cards give 'main' or 'own'; the API wants true/false.
   ownMeter: z.enum(['main', 'own']).transform((v) => v === 'own'),
-});
+  // Own-meter rooms only: the price of one unit on that meter.
+  ratePerUnit: rupeesField('rate per unit', { required: false }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.ownMeter && data.ratePerUnit <= 0) {
+      ctx.addIssue({ code: 'custom', path: ['ratePerUnit'], message: 'Enter the price of one unit, e.g. 10' });
+    }
+  })
+  // Only an own-meter room has its own rate.
+  .transform((data) => ({ ...data, ratePerUnit: data.ownMeter ? data.ratePerUnit : 0 }));

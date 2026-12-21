@@ -63,6 +63,8 @@ const roomFields = {
   defaultDeposit: paise('Deposit'),
   meterNumber: optionalText('Meter number', { max: 30 }),
   ownMeter: z.boolean({ error: 'Own meter must be yes or no' }),
+  // Own-meter rooms in a shared house: the price of one unit on that meter.
+  ratePerUnit: paise('Rate per unit'),
 };
 
 export const createRoomSchema = z.object({
@@ -72,6 +74,7 @@ export const createRoomSchema = z.object({
   defaultDeposit: roomFields.defaultDeposit.default(0),
   meterNumber: roomFields.meterNumber.default(''),
   ownMeter: roomFields.ownMeter.default(false),
+  ratePerUnit: roomFields.ratePerUnit.default(0),
 });
 
 // `house`, `status` and `currentTenancy` are left out on purpose: unknown

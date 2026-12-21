@@ -117,7 +117,7 @@ function HouseForm({ house, onClose, onSaved }) {
           inputMode="decimal"
           hint={
             electricityType === 'shared'
-              ? 'Price of 1 unit (kWh) for rooms with their own meter: (reading now − last reading) × this rate'
+              ? "Price of 1 unit (kWh) on the main meter: (reading now − last reading) × this rate, split between the main-meter rooms. Own-meter rooms have their own rate."
               : 'Price of 1 unit (kWh) charged to tenants'
           }
           error={errors.ratePerUnit?.message}

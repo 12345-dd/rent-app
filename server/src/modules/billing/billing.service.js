@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, monthOfISO, todayISO } from '../../shared/utils/date.js';
-import { findHouseOrThrow, roomHasMeter } from '../houses/index.js';
+import { findHouseOrThrow, meterRate, roomHasMeter } from '../houses/index.js';
 import { listOpenTenancies, listOpenTenanciesInHouse, moveStartEarlier } from '../tenancies/index.js';
 import { Bill } from './bill.model.js';
 import {
@@ -9,6 +9,7 @@ import {
   billTotal,
   dueDateISO,
   firstBillableMonth,
+  mainMeterBill,
   missingBillMonths,
   periodLabel,
   rentLine,
@@ -18,6 +19,7 @@ import {
   submeterLine,
 } from './billing.calc.js';
 import { reserveNumbers } from './counter.model.js';
+import { MainMeterReading } from './mainMeterReading.model.js';
 import { MeterReading } from './meterReading.model.js';
 
 const sumTotals = (bills) => bills.reduce((sum, bill) => sum + bill.total, 0);
@@ -32,10 +34,38 @@ async function previousReading(tenancy, month) {
   return last ? last.reading : tenancy.startMeterReading;
 }
 
+/**
+ * Shared houses: the main meter readings around `month`.
+ *  - previous: the reading this month's main bill starts from (the last
+ *    saved main reading; null if none yet, then it is typed at billing)
+ *  - current:  this month's reading, if some bills of this month were already
+ *    made with it (then it is reused, so every family's share is the same)
+ *  - next:     the earliest later reading, if any (this month's can't be above it)
+ */
+async function mainReadings(house, month) {
+  const [before, current, after] = await Promise.all([
+    MainMeterReading.findOne({ house: house._id, month: { $lt: month } }).sort({ month: -1 }),
+    MainMeterReading.findOne({ house: house._id, month }),
+    MainMeterReading.findOne({ house: house._id, month: { $gt: month } }).sort({ month: 1 }),
+  ]);
+  return {
+    // Bills already made this month: the same start as theirs.
+    previous: current ? current.previous : before ? before.reading : null,
+    current: current ? current.reading : null,
+    next: after ? after.reading : null,
+  };
+}
+
 function summarise(tenancy) {
   return {
     tenancy: tenancy._id,
-    room: { _id: tenancy.room._id, name: tenancy.room.name, floor: tenancy.room.floor, ownMeter: Boolean(tenancy.room.ownMeter) },
+    room: {
+      _id: tenancy.room._id,
+      name: tenancy.room.name,
+      floor: tenancy.room.floor,
+      ownMeter: Boolean(tenancy.room.ownMeter),
+      ratePerUnit: tenancy.room.ratePerUnit ?? 0,
+    },
     tenant: { _id: tenancy.tenant._id, name: tenancy.tenant.name },
     people: tenancy.tenant.members.length + 1, // the head of the family counts too
     rent: tenancy.rent,
@@ -146,7 +176,8 @@ async function loadSheet(houseId, month, today = todayISO()) {
           })
       : [];
 
-  return { house, month, billable, billed: bills, notBillable, mainMeter };
+  const mainReading = house.electricityType === 'shared' ? await mainReadings(house, month) : null;
+  return { house, month, billable, billed: bills, notBillable, mainMeter, mainReading };
 }
 
 /**
@@ -178,9 +209,11 @@ function livedThereIn(tenancy, month) {
 
 /** GET /billing/sheet: what the billing screen shows before anything is typed. */
 export async function getSheet({ house: houseId, month }) {
-  const { house, billable, billed, notBillable, mainMeter } = await loadSheet(houseId, month);
+  const { house, billable, billed, notBillable, mainMeter, mainReading } = await loadSheet(houseId, month);
   return {
     mainMeter: mainMeter.map(({ tenancy, room, tenant, people, status }) => ({ tenancy, room, tenant, people, status })),
+    // Shared houses: { previous, current } main meter readings (see mainReadings).
+    mainReading: mainReading && { previous: mainReading.previous, current: mainReading.current },
     house: { _id: house._id, name: house.name, type: house.type, electricityType: house.electricityType, ratePerUnit: house.ratePerUnit },
     month,
     billable: billable.map(({ doc, startISO, ...row }) => ({ ...row, catchUp: row.catchUp ?? null })),
@@ -228,37 +261,69 @@ async function buildBills(input) {
   let electricity = billable.map(() => null);
   // Main-meter shares of families not billed now (they are charged on their own bill, or not at all).
   let unchargedShares = [];
+  // The last reading of a room's meter: the app's, else the one typed now.
+  const lastReading = (row, entry) => row.previousReading ?? entry?.previous ?? null;
+  // The main meter's bill (shared houses), and its reading to save if it is new.
+  let mainBill = null;
+  let newMainReading = null;
   // A room with its own meter (every room of a submeter house, or an "own
-  // meter" room in a shared house): (reading now − previous) × rate per unit.
+  // meter" room in a shared house): (reading now − previous) × rate per unit
+  // (the house rate, or an own-meter room's own rate).
   const meterLine = (row) => {
     // Before the app there is no meter reading to start from: no units this month.
     if (row.catchUp) return null;
-    if (!(house.ratePerUnit > 0)) {
-      throw AppError.badRequest(`Set the rate per unit for ${house.name} first (Houses → ${house.name} → Edit)`);
+    const rate = meterRate(house, row.room);
+    if (!(rate > 0)) {
+      throw AppError.badRequest(
+        house.electricityType === 'submeter'
+          ? `Set the rate per unit for ${house.name} first (Houses → ${house.name} → Edit)`
+          : `Set the rate per unit of ${row.room.name}'s own meter first (Houses → ${house.name} → edit ${row.room.name})`,
+      );
     }
     const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
     if (!entry) throw AppError.badRequest(`Enter this month's meter reading for ${row.room.name}`);
-    if (row.previousReading !== null && entry.reading < row.previousReading) {
-      throw AppError.badRequest(
-        `${row.room.name}: the reading ${entry.reading} is less than the previous reading ${row.previousReading}`,
-      );
+    // The app's last reading wins; a typed one is used only when the app has none.
+    const previous = lastReading(row, entry);
+    if (previous === null) throw AppError.badRequest(`Enter the last meter reading for ${row.room.name}`);
+    if (entry.reading < previous) {
+      throw AppError.badRequest(`${row.room.name}: the reading ${entry.reading} is less than the last reading ${previous}`);
     }
-    return submeterLine({ previous: row.previousReading, current: entry.reading, ratePerUnit: house.ratePerUnit });
+    return submeterLine({ previous, current: entry.reading, ratePerUnit: rate });
   };
   if (house.electricityType === 'submeter') {
     electricity = billable.map(meterLine);
   } else if (house.electricityType === 'shared') {
-    // Rooms with their own meter pay their own units. The main
-    // meter's bill is divided between EVERY family on the main meter this
-    // month (`mainMeter`), and each family billed now gets only its share,
-    // so a family billed on another day never pays for someone else.
+    // Rooms with their own meter pay their own units. The main meter's bill
+    // is (reading now − last reading) × the house rate, divided between EVERY
+    // family on the main meter this month (`mainMeter`), and each family
+    // billed now gets only its share, so a family billed on another day never
+    // pays for someone else.
     let mainLines = [];
     if (billable.some((row) => !row.room.ownMeter)) {
-      if (!input.shared) throw AppError.badRequest('Enter the main electricity bill and how to split it');
+      if (!input.shared) throw AppError.badRequest("Enter the main meter's reading and how to split it");
+      const { current, next } = sheet.mainReading;
+      // The app's last main reading wins; a typed one is used only when it has none.
+      const previous = sheet.mainReading.previous ?? input.shared.previous;
+      if (!(house.ratePerUnit > 0)) {
+        throw AppError.badRequest(`Set the rate per unit for ${house.name} first (Houses → ${house.name} → Edit)`);
+      }
+      if (previous === null) throw AppError.badRequest("Enter the main meter's last reading");
+      // Some bills of this month were already made: their main reading is reused.
+      const reading = current ?? input.shared.reading;
+      if (reading === null || reading === undefined) throw AppError.badRequest("Enter the main meter's reading now");
+      if (reading < previous) {
+        throw AppError.badRequest(`The main meter reading ${reading} is less than the last reading ${previous}`);
+      }
+      if (next !== null && reading > next) {
+        throw AppError.badRequest(`The main meter reading ${reading} is more than a later month's reading ${next}`);
+      }
+      if (current === null) newMainReading = { reading, previous };
+      mainBill = mainMeterBill({ previous, current: reading, ratePerUnit: house.ratePerUnit });
       mainLines = sharedLines({
-        total: input.shared.amount,
+        total: mainBill.total,
         splitBy: input.shared.splitBy,
         people: mainMeter.map((row) => row.people),
+        source: mainBill.label,
       });
       unchargedShares = mainMeter
         .map((row, i) => ({ row, amount: mainLines[i].amount }))
@@ -270,7 +335,8 @@ async function buildBills(input) {
   }
 
   const bills = billable.map((row, i) => {
-    const reading = input.readings.find((r) => String(r.tenancy) === String(row.tenancy))?.reading ?? null;
+    const entry = input.readings.find((r) => String(r.tenancy) === String(row.tenancy));
+    const reading = entry?.reading ?? null;
     const lines = [
       rentLine({ rent: row.rent, period: row.period }),
       ...(electricity[i] ? [electricity[i]] : []),
@@ -285,7 +351,7 @@ async function buildBills(input) {
       tenant: row.tenant,
       house: house._id,
       month,
-      previousReading: row.previousReading,
+      previousReading: reading === null ? row.previousReading : lastReading(row, entry),
       reading,
       lines,
       total: billTotal(lines),
@@ -296,17 +362,19 @@ async function buildBills(input) {
     };
   });
 
-  return { house, month, bills, unchargedShares };
+  return { house, month, bills, unchargedShares, mainBill, newMainReading };
 }
 
 /** POST /billing/preview */
 export async function previewBills(input) {
-  const { house, month, bills, unchargedShares } = await buildBills(input);
+  const { house, month, bills, unchargedShares, mainBill } = await buildBills(input);
   return {
     house: { _id: house._id, name: house.name, electricityType: house.electricityType },
     month,
     bills,
     unchargedShares,
+    // Shared houses: { previous, current, units, ratePerUnit, total } of the main meter.
+    mainBill,
     total: sumTotals(bills),
   };
 }
@@ -320,7 +388,7 @@ export async function previewBills(input) {
  * person, from creating the same bill twice.
  */
 export async function generateBills(input, user) {
-  const { house, month, bills } = await buildBills(input);
+  const { house, month, bills, newMainReading } = await buildBills(input);
 
   try {
     await runInTransaction(async (session) => {
@@ -333,6 +401,9 @@ export async function generateBills(input, user) {
         .filter((b) => b.reading !== null)
         .map((b) => ({ room: b.room._id, tenancy: b.tenancy, month, reading: b.reading, enteredBy: user.id }));
       if (readings.length) await MeterReading.insertMany(readings, { session });
+      if (newMainReading !== null) {
+        await MainMeterReading.create([{ house: house._id, month, ...newMainReading, enteredBy: user.id }], { session });
+      }
 
       // Numbered in room order. If the transaction fails the numbers are not
       // used, so (without transactions in dev) a number can be skipped; never repeated.
@@ -502,6 +573,14 @@ export async function deleteBill(id) {
   await runInTransaction(async (session) => {
     await Bill.deleteOne({ _id: bill._id }, { session });
     await MeterReading.deleteOne({ tenancy: bill.tenancy, month: bill.month }, { session });
+    // The main meter reading goes with the last main-meter bill of its month,
+    // so it can be typed again (e.g. to fix a mistake).
+    const rest = await Bill.find({ house: bill.house, month: bill.month })
+      .populate({ path: 'room', select: 'ownMeter' })
+      .session(session);
+    if (!rest.some((b) => !b.room?.ownMeter)) {
+      await MainMeterReading.deleteOne({ house: bill.house, month: bill.month }, { session });
+    }
   });
   return { _id: bill._id, house: bill.house, month: bill.month };
 }

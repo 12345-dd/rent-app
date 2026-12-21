@@ -11,9 +11,28 @@ const extraSchema = z.object({
 });
 
 /** "4650" -> 4650; anything else -> null. */
-const toReading = (value) => (/^\d+$/.test(String(value).trim()) ? Number(String(value).trim()) : null);
+export const toReading = (value) => (/^\d+$/.test(String(value).trim()) ? Number(String(value).trim()) : null);
 
-/** Does this form need the main meter's bill? Only if a family being billed is on the main meter. */
+/**
+ * A meter's two readings: the last one (known by the app, or typed now) and
+ * the one now, which can't be lower. `paths` say where each error goes.
+ */
+function checkReadings(ctx, { known, lastTyped, now }, paths) {
+  let last = known;
+  if (known === null) {
+    last = toReading(lastTyped);
+    if (lastTyped.trim() === '') ctx.addIssue({ code: 'custom', path: paths.last, message: 'Enter the last reading' });
+    else if (last === null) ctx.addIssue({ code: 'custom', path: paths.last, message: 'Enter a whole number' });
+  }
+  const reading = toReading(now);
+  if (now.trim() === '') ctx.addIssue({ code: 'custom', path: paths.now, message: 'Enter the reading now' });
+  else if (reading === null) ctx.addIssue({ code: 'custom', path: paths.now, message: 'Enter a whole number' });
+  else if (last !== null && reading < last) {
+    ctx.addIssue({ code: 'custom', path: paths.now, message: 'Less than the last reading. Check the meter.' });
+  }
+}
+
+/** Does this form need the main meter? Only if a family being billed is on the main meter. */
 export const needsMainBill = (rows, hasShared) => hasShared && rows.some((r) => r.include && !r.ownMeter);
 
 /**
@@ -21,8 +40,11 @@ export const needsMainBill = (rows, hasShared) => hasShared && rows.some((r) => 
  * a family switched off is skipped this time, and nothing is checked for them.
  * `previous` is not typed; it comes from the server and is kept in the form
  * so the reading can be checked against it.
+ * `mainReading` (shared houses): { previous, current } main meter readings from
+ * the server. When `current` is set, this month's main reading was already
+ * taken with earlier bills and is reused, so nothing is typed for it.
  */
-export function billingFormSchema({ hasSubmeter, hasShared }) {
+export function billingFormSchema({ hasSubmeter, hasShared, mainReading = null }) {
   const row = z
     .object({
       tenancy: z.string(),
@@ -31,8 +53,9 @@ export function billingFormSchema({ hasSubmeter, hasShared }) {
       catchUp: z.boolean(),
       paid: z.string(),
       previous: z.number().nullable(),
+      // The last reading, typed only when the app doesn't know it (previous is null).
+      lastTyped: z.string(),
       reading: z.string(),
-      // Shared-meter houses: a room with its own meter types that meter's bill.
       // Shared-meter houses: this room has its own meter (else it is on the main meter).
       ownMeter: z.boolean(),
       // Checked below, and only for a family being billed.
@@ -52,20 +75,15 @@ export function billingFormSchema({ hasSubmeter, hasShared }) {
       // A room with its own meter is read (submeter house, or own-meter room in a
       // shared house). No reading for a catch-up month: the app has no reading from before it started.
       if ((hasSubmeter || (hasShared && r.ownMeter)) && !r.catchUp) {
-        const reading = toReading(r.reading);
-        if (r.reading.trim() === '') ctx.addIssue({ code: 'custom', path: ['reading'], message: "Enter this month's reading" });
-        else if (reading === null) {
-          ctx.addIssue({ code: 'custom', path: ['reading'], message: 'Enter the reading as a whole number' });
-        } else if (r.previous !== null && reading < r.previous) {
-          ctx.addIssue({ code: 'custom', path: ['reading'], message: 'Less than the previous reading. Check the meter.' });
-        }
+        checkReadings(ctx, { known: r.previous, lastTyped: r.lastTyped, now: r.reading }, { last: ['lastTyped'], now: ['reading'] });
       }
     });
 
   return z
     .object({
       rows: z.array(row),
-      sharedAmount: z.string(),
+      mainLast: z.string(),
+      mainReading: z.string(),
       splitBy: z.enum(['room', 'people']),
       extras: z.array(extraSchema).max(10, 'At most 10 charges'),
     })
@@ -73,10 +91,14 @@ export function billingFormSchema({ hasSubmeter, hasShared }) {
       if (!data.rows.some((r) => r.include)) {
         ctx.addIssue({ code: 'custom', path: ['noneIncluded'], message: 'Choose at least one family to bill' });
       }
-      // The main bill is needed only when someone on the main meter is being billed.
-      if (needsMainBill(data.rows, hasShared)) {
-        const check = rupeesField('main electricity bill', { min: 100 }).safeParse(data.sharedAmount);
-        if (!check.success) ctx.addIssue({ code: 'custom', path: ['sharedAmount'], message: check.error.issues[0].message });
+      // The main meter is read only when someone on it is being billed, and
+      // only if this month's main reading wasn't already taken.
+      if (needsMainBill(data.rows, hasShared) && mainReading?.current == null) {
+        checkReadings(
+          ctx,
+          { known: mainReading?.previous ?? null, lastTyped: data.mainLast, now: data.mainReading },
+          { last: ['mainLast'], now: ['mainReading'] },
+        );
       }
     });
 }
@@ -89,27 +111,38 @@ export function billingDefaults(billable) {
       catchUp: Boolean(row.catchUp),
       paid: '',
       previous: row.previousReading,
+      lastTyped: '',
       reading: '',
       ownMeter: Boolean(row.room.ownMeter),
       extras: [],
     })),
-    sharedAmount: '',
+    mainLast: '',
+    mainReading: '',
     splitBy: 'room',
     extras: [],
   };
 }
 
 /** Validated form -> the body POST /billing/preview and /billing/generate expect. */
-export function toBillingPayload(data, { house, month, hasSubmeter, hasShared }) {
+export function toBillingPayload(data, { house, month, hasSubmeter, hasShared, mainReading = null }) {
   const billed = data.rows.filter((r) => r.include);
   return {
     house,
     month,
     readings: billed
       .filter((r) => (hasSubmeter || (hasShared && r.ownMeter)) && !r.catchUp)
-      .map((r) => ({ tenancy: r.tenancy, reading: toReading(r.reading) })),
+      .map((r) => ({
+        tenancy: r.tenancy,
+        reading: toReading(r.reading),
+        // Sent only when the app has no last reading for this meter.
+        previous: r.previous === null ? toReading(r.lastTyped) : null,
+      })),
     shared: needsMainBill(data.rows, hasShared)
-      ? { amount: parseRupees(data.sharedAmount.trim()), splitBy: data.splitBy }
+      ? {
+          reading: mainReading?.current == null ? toReading(data.mainReading) : null,
+          previous: mainReading?.previous == null ? toReading(data.mainLast) : null,
+          splitBy: data.splitBy,
+        }
       : null,
     skip: data.rows.filter((r) => !r.include).map((r) => r.tenancy),
     catchUp: billed.filter((r) => r.catchUp).map((r) => ({ tenancy: r.tenancy, paid: r.paid === 'yes' })),

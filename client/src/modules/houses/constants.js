@@ -28,7 +28,7 @@ export const ELECTRICITY_OPTIONS = [
   {
     value: 'shared',
     label: 'Shared',
-    description: 'Main bill split; own-meter rooms pay their units',
+    description: 'Main meter units split; own-meter rooms pay their own units',
     icon: Split,
   },
   {

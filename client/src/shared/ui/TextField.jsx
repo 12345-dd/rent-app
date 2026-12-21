@@ -50,7 +50,7 @@ export function TextField({
           aria-describedby={message ? messageId : undefined}
           className={[
             'block min-h-14 w-full rounded-lg border bg-white text-[0.95rem] text-slate-900 transition',
-            'placeholder:text-slate-400 focus:outline-none focus:ring-4',
+            'placeholder:text-slate-400 focus:outline-none focus:ring-4 read-only:bg-slate-100 read-only:text-slate-600',
             Icon ? 'pl-12' : 'pl-4',
             endSlot ? 'pr-14' : 'pr-4',
             error

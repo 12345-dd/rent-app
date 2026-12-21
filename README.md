@@ -11,7 +11,7 @@ accounts. Built with MongoDB, Express, React and Node.js (MERN).
 | --- | --- |
 | **Houses & rooms** | Houses (row house with rooms, or a single flat) and rooms on the ground to 3rd floor. A colour-coded grid shows who lives where: occupied, vacant, on notice. |
 | **Tenants & move-in** | A multi-step move-in form for a **new** family or one that was **already living here before the app** (with their old dues). Family members, emergency contact, ID proof (type, last 4 digits, private photo). |
-| **Monthly billing** | One screen per house: enter each room's meter reading, preview, generate. Rent + electricity (room submeter, or one shared meter split per room or per person; in a shared house a room, such as the ground floor, can have its own meter: (reading now − last reading) × the house rate per unit) + extra charges. Printable bill with bill number and amount in words. |
+| **Monthly billing** | One screen per house: enter each room's meter reading, preview, generate. Rent + electricity (room submeter: units × the house rate; shared house: the main meter's (reading now − last reading) × the house rate, split per room or per person; a room in a shared house, such as the ground floor, can have its own meter with its own rate per unit) + extra charges. Printable bill with bill number and amount in words. |
 | **Payments & ledger** | Record cash/UPI payments (part or advance). Each family has a statement with a running balance. Money pays old dues first, then the oldest bill. |
 | **Dashboard** | Rooms filled, rent due and collected this month, how much is owed and late, deposits held, bills that should have been made, each family's rent status, a 6-month due vs collected chart and recent payments. |
 | **Notice, move-out & past tenants** | Record a notice (last day = notice date + notice period, editable). Move-out makes the final bills, takes deductions from the deposit and records the refund. Past tenants keep their full history. |
@@ -111,7 +111,7 @@ npm test
 
 | Test file | Covers |
 | --- | --- |
-| `modules/billing/billing.calc.test.js` | rent months (incl. months shorter than the start day), full and pro-rated rent, submeter electricity, shared-meter split (no paisa lost), due dates, missing bills, next bill |
+| `modules/billing/billing.calc.test.js` | rent months (incl. months shorter than the start day), full and pro-rated rent, submeter electricity, main meter units × rate, shared-meter split (no paisa lost), due dates, missing bills, next bill |
 | `modules/payments/ledger.calc.test.js` | the balance formula, payments paying old dues then oldest bills, advances, days late, the running statement |
 | `modules/moveout/settlement.calc.test.js` | final bills up to the move-out day, pro-rating the last month, refund / shortfall / advance returned |
 | `shared/utils/date.test.js` | "today" in India (not UTC), month and day arithmetic, leap years |

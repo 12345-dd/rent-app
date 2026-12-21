@@ -218,6 +218,7 @@ function HouseHeader({ house, flatUnit, onEdit, onDelete }) {
             <Chip icon={electricity.icon}>
               {electricity.label}
               {house.electricityType !== 'none' && house.ratePerUnit > 0 && ` · ${formatRupees(house.ratePerUnit)} per unit`}
+              {house.electricityType === 'shared' && house.ratePerUnit > 0 && ' (main meter)'}
             </Chip>
           </div>
         </div>

@@ -86,7 +86,7 @@ export function RoomCard({ room, houseId, showMeter, showOwnMeter, onEdit }) {
           {showOwnMeter && room.ownMeter && (
             <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 ring-1 ring-slate-200">
               <Gauge size={12} className="text-slate-400" aria-hidden="true" />
-              Own meter
+              Own meter{room.ratePerUnit > 0 && ` · ${formatRupees(room.ratePerUnit)}/unit`}
             </span>
           )}
           {showMeter && (

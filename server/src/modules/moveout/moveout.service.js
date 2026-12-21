@@ -1,5 +1,5 @@
 import { AppError } from '../../shared/errors/AppError.js';
-import { roomHasMeter } from '../houses/index.js';
+import { meterRate, roomHasMeter } from '../houses/index.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
 import { dateToISO, isoToDate, monthLabel } from '../../shared/utils/date.js';
 import { formatRupees } from '../../shared/utils/money.js';
@@ -50,7 +50,7 @@ async function buildSettlement(tenancyId, input) {
       throw AppError.badRequest(`The final reading ${input.finalMeterReading} is less than the last reading ${previousReading}`);
     }
     finalMeterReading = input.finalMeterReading;
-    electricity = submeterLine({ previous: previousReading, current: finalMeterReading, ratePerUnit: house.ratePerUnit });
+    electricity = submeterLine({ previous: previousReading, current: finalMeterReading, ratePerUnit: meterRate(house, tenancy.room) });
   } else if (house.electricityType === 'shared' && input.electricityAmount > 0) {
     // A main-meter room: their share of the last main bill, typed in.
     electricity = { type: 'electricity', label: 'Electricity: share of the last bill', amount: input.electricityAmount };

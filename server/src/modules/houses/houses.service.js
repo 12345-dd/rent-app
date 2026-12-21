@@ -31,8 +31,8 @@ function withCounts(house, counts) {
 }
 
 /**
- * Submeter and shared houses need a rate (shared: for rooms with their own
- * meter). With electricity not billed the rate is not used, so it is stored as 0.
+ * Submeter and shared houses need a rate (shared: the main meter's). With
+ * electricity not billed the rate is not used, so it is stored as 0.
  */
 function normaliseElectricity(data) {
   if (data.electricityType === 'none') {

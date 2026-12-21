@@ -11,6 +11,7 @@ import {
   partialRentLine,
   periodLabel,
   rentLine,
+  mainMeterBill,
   sharedLines,
   splitAmount,
   submeterLine,
@@ -163,6 +164,29 @@ describe('sharedLines', () => {
     const lines = sharedLines({ total: 300000, splitBy: 'people', people: [4, 1, 1] });
     assert.deepEqual(lines.map((l) => l.amount), [200000, 50000, 50000]);
     assert.equal(lines[0].label, "Electricity: 4 of 6 people's share of ₹3,000");
+  });
+});
+
+describe('mainMeterBill', () => {
+  it('is units used on the main meter × the house rate', () => {
+    assert.deepEqual(mainMeterBill({ previous: 8000, current: 8300, ratePerUnit: 800 }), {
+      previous: 8000,
+      current: 8300,
+      units: 300,
+      ratePerUnit: 800,
+      total: 240000,
+      label: 'main meter 8000 → 8300 = 300 units × ₹8',
+    });
+  });
+
+  it('refuses a reading lower than the last one', () => {
+    assert.throws(() => mainMeterBill({ previous: 8000, current: 7999, ratePerUnit: 800 }), RangeError);
+  });
+
+  it('says where the total came from on each share', () => {
+    const [line] = sharedLines({ total: 240000, splitBy: 'room', people: [1, 1], source: 'main meter 8000 → 8300 = 300 units × ₹8' });
+    assert.equal(line.label, 'Electricity: equal share (1 of 2 rooms) of ₹2,400 (main meter 8000 → 8300 = 300 units × ₹8)');
+    assert.equal(line.amount, 120000);
   });
 });
 

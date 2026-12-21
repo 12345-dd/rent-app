@@ -631,7 +631,7 @@ function RoomSummary({ house, room }) {
           <dt className="text-xs text-slate-300">Electricity</dt>
           <dd className="font-bold">
             {ELECTRICITY_LABEL[house.electricityType]}
-            {house.electricityType === 'shared' && room.ownMeter && ' · own meter (units × rate)'}
+            {house.electricityType === 'shared' && room.ownMeter && ` · own meter, ${formatRupees(room.ratePerUnit ?? 0)}/unit`}
             {roomHasMeter(house, room) && room.meterNumber && ` · meter ${room.meterNumber}`}
           </dd>
         </div>

@@ -9,7 +9,6 @@ import {
   Eye,
   Gauge,
   Info,
-  IndianRupee,
   ReceiptIndianRupee,
   Split,
   UsersRound,
@@ -23,12 +22,12 @@ import { OptionCards } from '../../../shared/ui/OptionCards';
 import { TextField } from '../../../shared/ui/TextField';
 import { addMonthsTo, currentMonth, formatDay, formatMonth, lastMonth, monthName } from '../../../shared/utils/date';
 import { formatRupees } from '../../../shared/utils/money';
-import { floorLabel, useHouses } from '../../houses';
+import { floorLabel, meterRate, useHouses } from '../../houses';
 import { BillCard } from '../components/BillCard';
 import { ExtraChargesField } from '../components/ExtraChargesField';
 import { MissingBillsAlert } from '../components/MissingBillsAlert';
 import { useBillingSheet, useGenerateBills, usePreviewBills } from '../queries';
-import { billingDefaults, billingFormSchema, needsMainBill, toBillingPayload } from '../schemas';
+import { billingDefaults, billingFormSchema, needsMainBill, toBillingPayload, toReading } from '../schemas';
 
 /** "Was this bill already paid?" for an existing family's month before the app. */
 const PAID_OPTIONS = [
@@ -209,6 +208,8 @@ function BillingSheet({ houseId, month }) {
 
 function BillingForm({ sheet, month, onGenerated }) {
   const { house, billable, mainMeter = [] } = sheet;
+  // Shared houses: { previous, current } main meter readings (current = already taken this month).
+  const mainReading = sheet.mainReading ?? null;
   const hasSubmeter = house.electricityType === 'submeter';
   const hasShared = house.electricityType === 'shared';
   // In a shared-meter house, rooms with their own meter are left out of the main bill's split.
@@ -226,7 +227,7 @@ function BillingForm({ sheet, month, onGenerated }) {
     getFieldState,
     formState: { errors, isSubmitted },
   } = useForm({
-    resolver: zodResolver(billingFormSchema({ hasSubmeter, hasShared })),
+    resolver: zodResolver(billingFormSchema({ hasSubmeter, hasShared, mainReading })),
     defaultValues: billingDefaults(billable),
   });
   // Who is switched to "Make bill"; the rest are skipped this time.
@@ -234,6 +235,7 @@ function BillingForm({ sheet, month, onGenerated }) {
   const billedCount = rows.filter((r) => r.include).length;
   const skippedIds = new Set(rows.filter((r) => !r.include).map((r) => r.tenancy));
   const hasMainMeter = needsMainBill(rows, hasShared);
+  const [typedMain, typedMainLast] = useWatch({ control, name: ['mainReading', 'mainLast'] });
 
   // After a failed "Preview", re-check a wrong field while it is corrected.
   useEffect(
@@ -247,7 +249,7 @@ function BillingForm({ sheet, month, onGenerated }) {
     [subscribe, getFieldState, trigger],
   );
 
-  const payloadFrom = (data) => toBillingPayload(data, { house: house._id, month, hasSubmeter, hasShared });
+  const payloadFrom = (data) => toBillingPayload(data, { house: house._id, month, hasSubmeter, hasShared, mainReading });
 
   function onPreview(data) {
     preview.mutate(payloadFrom(data), {
@@ -289,10 +291,10 @@ function BillingForm({ sheet, month, onGenerated }) {
             {hasSubmeter && `Read each room's meter and type the number. ${formatRupees(house.ratePerUnit)} per unit.`}
             {hasShared &&
               (onMainMeter.length === billable.length
-                ? 'Type the main electricity bill and choose how to split it.'
+                ? "Read the main meter below and choose how to split its bill."
                 : hasMainMeter
-                  ? `Read each own-meter room's meter below (${formatRupees(house.ratePerUnit)} per unit), then type the main meter's bill and how to split it.`
-                  : `Read each room's own meter and type the number. ${formatRupees(house.ratePerUnit)} per unit.`)}
+                  ? "Read each own-meter room's meter below, then the main meter and how to split its bill."
+                  : "Read each room's own meter and type the number.")}
             {house.electricityType === 'none' && 'Electricity is included in rent, so only rent and any extra charges are billed.'}
           </p>
 
@@ -305,7 +307,7 @@ function BillingForm({ sheet, month, onGenerated }) {
                 isFlat={house.type === 'flat'}
                 hasSubmeter={hasSubmeter}
                 ownMeter={hasShared && row.room.ownMeter}
-                ratePerUnit={house.ratePerUnit}
+                ratePerUnit={meterRate(house, row.room)}
                 control={control}
                 register={register}
                 errors={errors}
@@ -316,15 +318,21 @@ function BillingForm({ sheet, month, onGenerated }) {
 
         {hasMainMeter && (
           <div className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 sm:p-6">
-            <h2 className="text-lg font-extrabold text-navy-900">Main meter</h2>
-            <TextField
-              label="Main electricity bill"
-              icon={IndianRupee}
-              inputMode="decimal"
-              placeholder="e.g. 2400"
-              className="sm:max-w-xs"
-              error={errors.sharedAmount?.message}
-              {...register('sharedAmount')}
+            <div>
+              <h2 className="text-lg font-extrabold text-navy-900">Main meter</h2>
+              {house.ratePerUnit > 0 && (
+                <p className="text-sm text-slate-500">
+                  (Reading now − last reading) × {formatRupees(house.ratePerUnit)} per unit, then split.
+                </p>
+              )}
+            </div>
+            <MainMeterReading
+              house={house}
+              mainReading={mainReading}
+              typed={typedMain}
+              typedLast={typedMainLast}
+              register={register}
+              errors={errors}
             />
             <OptionCards legend="Split it" options={SPLIT_OPTIONS} columns={2} {...register('splitBy')} />
             <div className="text-xs text-slate-500">
@@ -418,8 +426,8 @@ function BillingForm({ sheet, month, onGenerated }) {
                   ))}
                 </ul>
                 <p className="mt-1 text-xs">
-                  If their bill for {formatMonth(month)} is made later, enter the same main bill then. If the app will never bill
-                  them for this month, add it to their old dues.
+                  If their bill for {formatMonth(month)} is made later, the same main meter reading is used then. If the app will
+                  never bill them for this month, add it to their old dues.
                 </p>
               </div>
             </div>
@@ -445,14 +453,105 @@ function BillingForm({ sheet, month, onGenerated }) {
   );
 }
 
+/**
+ * The main meter's readings in a shared house, with the units and the bill
+ * worked out as they are typed. Already taken this month (earlier bills): shown,
+ * not asked. No rate yet: says where to set it.
+ */
+function MainMeterReading({ house, mainReading, typed, typedLast, register, errors }) {
+  const current = mainReading?.current ?? null;
+  if (!(house.ratePerUnit > 0)) {
+    return (
+      <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+        <Info size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+        <p>
+          Set the rate per unit for {house.name} first, so the main bill can be worked out.{' '}
+          <Link to={`/houses/${house._id}`} className="font-bold underline">
+            Open {house.name}
+          </Link>{' '}
+          and press Edit.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <ReadingFields
+      known={mainReading?.previous ?? null}
+      lastTyped={typedLast}
+      now={current === null ? typed : String(current)}
+      nowFixed={current}
+      rate={house.ratePerUnit}
+      lastField={register('mainLast')}
+      nowField={register('mainReading')}
+      lastError={errors.mainLast?.message}
+      nowError={errors.mainReading?.message}
+      highUnits={3000}
+      what="main meter"
+    />
+  );
+}
+
+/**
+ * A meter's last reading, its reading now, and (reading now − last) × rate.
+ * The last reading is shown locked when the app knows it (last bill or move-in),
+ * and typed here when it doesn't yet. `nowFixed`: the reading now was already
+ * taken (earlier bills this month), so it is shown locked too.
+ */
+function ReadingFields({ known, lastTyped, now, nowFixed = null, rate, lastField, nowField, lastError, nowError, highUnits, what = 'meter', className = '' }) {
+  const last = known ?? toReading(lastTyped ?? '');
+  const reading = toReading(now ?? '');
+  const units = last !== null && reading !== null ? reading - last : null;
+
+  return (
+    <div className={`grid items-start gap-3 sm:grid-cols-3 ${className}`}>
+      {known !== null ? (
+        <TextField label="Last reading" icon={Gauge} value={known} readOnly hint="Saved in the app" />
+      ) : (
+        <TextField
+          label="Last reading"
+          icon={Gauge}
+          inputMode="numeric"
+          placeholder="e.g. 4500"
+          hint={`Not in the app yet: read it from your last ${what} bill`}
+          error={lastError}
+          {...lastField}
+        />
+      )}
+      {nowFixed !== null ? (
+        <TextField label="Reading now" icon={Gauge} value={nowFixed} readOnly hint="Taken with this month's earlier bills" />
+      ) : (
+        <TextField
+          label="Reading now"
+          icon={Gauge}
+          inputMode="numeric"
+          placeholder={last !== null ? `More than ${last}` : 'e.g. 4650'}
+          error={nowError}
+          {...nowField}
+        />
+      )}
+      <div className="flex min-h-14 items-center rounded-lg bg-white px-4 text-sm ring-1 ring-slate-200 sm:mt-7">
+        {units === null ? (
+          <span className="text-slate-400">Units and amount appear here</span>
+        ) : units < 0 ? (
+          <span className="font-semibold text-red-600">Less than the last reading</span>
+        ) : (
+          <span>
+            <span className="font-bold text-slate-900">{units} units</span>
+            <span className="text-slate-500"> × {formatRupees(rate)} = </span>
+            <span className="font-bold text-navy-900">{formatRupees(units * rate)}</span>
+            {units > highUnits && <span className="ml-2 font-semibold text-amber-700">Very high: check it</span>}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** One family being billed: who, rent, the reading (submeter) and charges just for them. */
 function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, control, register, errors }) {
-  const reading = useWatch({ control, name: `rows.${index}.reading` });
+  const [reading, lastTyped] = useWatch({ control, name: [`rows.${index}.reading`, `rows.${index}.lastTyped`] });
   const include = useWatch({ control, name: `rows.${index}.include` });
   const rowErrors = errors.rows?.[index] ?? {};
-
-  const typed = /^\d+$/.test(String(reading ?? '').trim()) ? Number(reading) : null;
-  const units = typed !== null && row.previousReading !== null ? typed - row.previousReading : null;
 
   return (
     <li
@@ -514,32 +613,18 @@ function RoomRow({ row, index, isFlat, hasSubmeter, ownMeter, ratePerUnit, contr
       )}
 
       {include && (hasSubmeter || ownMeter) && !row.catchUp && (
-        <div className="mt-3 grid items-start gap-3 sm:grid-cols-[1fr_1fr]">
-          <TextField
-            label={row.previousReading === null ? "This month's reading" : `Reading now (last: ${row.previousReading})`}
-            icon={Gauge}
-            inputMode="numeric"
-            placeholder={row.previousReading === null ? 'e.g. 4650' : `More than ${row.previousReading}`}
-            error={rowErrors.reading?.message}
-            {...register(`rows.${index}.reading`)}
-          />
-          <div className="flex min-h-14 items-center rounded-lg bg-white px-4 text-sm ring-1 ring-slate-200 sm:mt-7">
-            {row.previousReading === null ? (
-              <span className="text-slate-500">First reading: nothing charged this month</span>
-            ) : units === null ? (
-              <span className="text-slate-400">Units and amount appear here</span>
-            ) : units < 0 ? (
-              <span className="font-semibold text-red-600">Less than last time</span>
-            ) : (
-              <span>
-                <span className="font-bold text-slate-900">{units} units</span>
-                <span className="text-slate-500"> × {formatRupees(ratePerUnit)} = </span>
-                <span className="font-bold text-navy-900">{formatRupees(units * ratePerUnit)}</span>
-                {units > 1000 && <span className="ml-2 font-semibold text-amber-700">Very high: check it</span>}
-              </span>
-            )}
-          </div>
-        </div>
+        <ReadingFields
+          className="mt-3"
+          known={row.previousReading}
+          lastTyped={lastTyped}
+          now={reading}
+          rate={ratePerUnit}
+          lastField={register(`rows.${index}.lastTyped`)}
+          nowField={register(`rows.${index}.reading`)}
+          lastError={rowErrors.lastTyped?.message}
+          nowError={rowErrors.reading?.message}
+          highUnits={1000}
+        />
       )}
 
       <div className={`mt-3 ${include ? '' : 'hidden'}`}>

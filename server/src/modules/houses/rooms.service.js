@@ -82,6 +82,19 @@ export async function releaseRoom(roomId, tenancyId, session) {
   if (result.matchedCount === 0) throw AppError.conflict('This room no longer belongs to this family');
 }
 
+/**
+ * Only an own-meter room in a shared house has its own rate; every other
+ * room stores 0 (a submeter house uses the house rate). An own-meter room
+ * must have a rate, or its bill can't be worked out.
+ */
+function checkRoomRate(room, house) {
+  if (house.electricityType === 'shared' && room.ownMeter) {
+    if (!(room.ratePerUnit > 0)) throw AppError.badRequest("Enter the rate per unit for this room's own meter");
+  } else {
+    room.ratePerUnit = 0;
+  }
+}
+
 export async function createRoom(data) {
   const house = await findHouseOrThrow(data.house);
   if (house.type === 'flat') {
@@ -89,6 +102,7 @@ export async function createRoom(data) {
   }
   // New rooms always start empty; status changes only through move-in.
   const room = new Room({ ...data, nameKey: toMatchKey(data.name), status: 'vacant' });
+  checkRoomRate(room, house);
   return saveRoom(room);
 }
 
@@ -98,6 +112,8 @@ export async function updateRoom(id, changes) {
 
   room.set(changes);
   if (changes.name) room.nameKey = toMatchKey(changes.name);
+  // Checked on the merged result, so ticking "own meter" without a rate fails too.
+  checkRoomRate(room, await findHouseOrThrow(room.house));
   return saveRoom(room);
 }
 

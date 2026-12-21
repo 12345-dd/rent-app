@@ -152,11 +152,31 @@ export function splitAmount(total, weights) {
 }
 
 /**
+ * The main meter's bill in a shared house: (reading now − last reading) × the
+ * house's rate per unit, e.g. 8000 → 8300 = 300 units × ₹8 = ₹2,400.
+ */
+export function mainMeterBill({ previous, current, ratePerUnit }) {
+  if (current < previous) {
+    throw new RangeError(`Main meter reading ${current} is less than the last reading ${previous}`);
+  }
+  const units = current - previous;
+  return {
+    previous,
+    current,
+    units,
+    ratePerUnit,
+    total: units * ratePerUnit,
+    label: `main meter ${previous} → ${current} = ${units} units × ${formatRupees(ratePerUnit)}`,
+  };
+}
+
+/**
  * One shared electricity line per room: the main bill split equally per
  * room, or by the number of people living in each room.
- * `people` is per room, in the same order as the result.
+ * `people` is per room, in the same order as the result. `source` (optional)
+ * says where the total came from, e.g. "main meter 8000 → 8300 = 300 units × ₹8".
  */
-export function sharedLines({ total, splitBy, people }) {
+export function sharedLines({ total, splitBy, people, source = null }) {
   const weights = splitBy === 'people' ? people : people.map(() => 1);
   const parts = splitAmount(total, weights);
   const totalPeople = people.reduce((sum, n) => sum + n, 0);
@@ -164,9 +184,10 @@ export function sharedLines({ total, splitBy, people }) {
   return parts.map((amount, i) => ({
     type: 'electricity',
     label:
-      splitBy === 'people'
+      (splitBy === 'people'
         ? `Electricity: ${people[i]} of ${totalPeople} people's share of ${formatRupees(total)}`
-        : `Electricity: equal share (1 of ${people.length} rooms) of ${formatRupees(total)}`,
+        : `Electricity: equal share (1 of ${people.length} rooms) of ${formatRupees(total)}`) +
+      (source ? ` (${source})` : ''),
     amount,
   }));
 }

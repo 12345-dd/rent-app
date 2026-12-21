@@ -19,7 +19,8 @@ const wholePaise = {
  * A house the family owns. Its electricity type decides how bills are made
  * (Step 4):
  * - submeter: each room has its own meter; units × ratePerUnit
- * - shared:   one main bill, split between rooms
+ * - shared:   the main meter's units × ratePerUnit, split between the rooms
+ *             on it; a room with its own meter pays its units × its own rate
  * - none:     electricity is not billed
  */
 const houseSchema = new mongoose.Schema(
@@ -33,7 +34,8 @@ const houseSchema = new mongoose.Schema(
     // before this field existed read as rowHouse.
     type: { type: String, enum: PROPERTY_TYPES, default: 'rowHouse' },
     electricityType: { type: String, enum: ELECTRICITY_TYPES, default: 'submeter' },
-    // Price of one unit (kWh) in paise, e.g. ₹9.50 -> 950. Only used for `submeter`.
+    // Price of one unit (kWh) in paise, e.g. ₹9.50 -> 950. Submeter: every
+    // room's rate. Shared: the main meter's rate.
     ratePerUnit: { type: Number, min: 0, default: 0, validate: wholePaise },
   },
   {

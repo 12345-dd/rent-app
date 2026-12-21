@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { DoorOpen, Gauge, IndianRupee, Layers, PlugZap, ShieldCheck } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
 import { Modal } from '../../../shared/ui/Modal';
@@ -15,7 +15,7 @@ import { roomFormSchema } from '../schemas';
 // Shared-meter houses: is this room on the main meter, or does it have its own?
 const METER_OPTIONS = [
   { value: 'main', label: 'Main meter', description: 'Shares the main bill with the other rooms', icon: Gauge },
-  { value: 'own', label: 'Own meter', description: 'Units from its meter reading × rate per unit', icon: PlugZap },
+  { value: 'own', label: 'Own meter', description: 'Units from its meter reading × its own rate per unit', icon: PlugZap },
 ];
 
 /** Add a room to `house` (no `room`) or edit one. */
@@ -44,6 +44,7 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
   const isFlat = house.type === 'flat';
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useForm({
@@ -55,8 +56,10 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
       defaultDeposit: room?.defaultDeposit ? paiseToInput(room.defaultDeposit) : '',
       meterNumber: room?.meterNumber ?? '',
       ownMeter: room?.ownMeter ? 'own' : 'main',
+      ratePerUnit: room?.ratePerUnit ? paiseToInput(room.ratePerUnit) : '',
     },
   });
+  const ownMeter = useWatch({ control, name: 'ownMeter' }) === 'own';
 
   const onSubmit = (data) =>
     save.mutate(room ? data : { ...data, house: house._id }, { onSuccess: onClose });
@@ -122,6 +125,18 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
           columns={2}
           error={errors.ownMeter?.message}
           {...register('ownMeter')}
+        />
+      )}
+
+      {house.electricityType === 'shared' && !isFlat && ownMeter && (
+        <TextField
+          label="Rate per unit (this room's meter)"
+          placeholder="e.g. 10"
+          icon={IndianRupee}
+          inputMode="decimal"
+          hint="Bill = (reading now − last reading) × this rate"
+          error={errors.ratePerUnit?.message}
+          {...register('ratePerUnit')}
         />
       )}
 

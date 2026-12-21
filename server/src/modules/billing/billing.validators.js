@@ -32,7 +32,9 @@ export const billingRequestSchema = z.object({
   house: objectId,
   month: billingMonth,
   // Rooms with their own meter (submeter houses, and "own meter" rooms in a
-  // shared house): this month's reading for each tenancy being billed.
+  // shared house): this month's reading for each tenancy being billed, and the
+  // last reading, typed only when the app doesn't know it yet (it is ignored
+  // when the app has one).
   readings: z
     .array(
       z.object({
@@ -42,14 +44,37 @@ export const billingRequestSchema = z.object({
           .int('Meter reading must be a whole number')
           .min(0, 'Meter reading cannot be negative')
           .max(10_000_000, 'Meter reading looks wrong'),
+        previous: z
+          .number({ error: 'Last reading is required' })
+          .int('Last reading must be a whole number')
+          .min(0, 'Last reading cannot be negative')
+          .max(10_000_000, 'Last reading looks wrong')
+          .nullable()
+          .default(null),
       }),
     )
     .max(100)
     .default([]),
-  // Shared-electricity houses: the main bill and how to split it.
+  // Shared-electricity houses: the main meter's reading now and how to split
+  // its bill. The reading may be left out when this month's main reading was
+  // already saved with earlier bills (it is reused). `previous` is the last
+  // main reading, typed only when the app doesn't know it yet.
   shared: z
     .object({
-      amount: paise('Main electricity bill'),
+      previous: z
+          .number({ error: 'Last main meter reading is required' })
+          .int('Last main meter reading must be a whole number')
+          .min(0, 'Last main meter reading cannot be negative')
+          .max(10_000_000, 'Last main meter reading looks wrong')
+        .nullable()
+        .default(null),
+      reading: z
+        .number({ error: 'Main meter reading is required' })
+        .int('Main meter reading must be a whole number')
+        .min(0, 'Main meter reading cannot be negative')
+        .max(10_000_000, 'Main meter reading looks wrong')
+        .nullable()
+        .default(null),
       splitBy: z.enum(['room', 'people'], { error: 'Split by room or by people' }),
     })
     .nullable()
