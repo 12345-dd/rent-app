@@ -208,7 +208,7 @@ function HouseHeader({ house, flatUnit, onEdit, onDelete }) {
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-3xl font-black sm:text-4xl">{house.name}</h1>
+          <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{house.name}</h1>
           <p className="mt-1.5 flex items-center gap-1.5 text-sm text-slate-300">
             <MapPin size={15} className="shrink-0" aria-hidden="true" />
             {house.address || 'No address added'}

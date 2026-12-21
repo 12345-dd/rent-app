@@ -5,6 +5,8 @@
 @theme {
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
   /* Serif for big headings only, e.g. "Welcome Back" (class: font-display).
+     Never for numbers or anything with digits: Georgia has only old-style
+     digits (uneven heights), so amounts and house numbers use the sans font.
      Georgia is built into every computer and phone, so nothing to download. */
   --font-display: Georgia, Cambria, 'Times New Roman', Times, serif;
 

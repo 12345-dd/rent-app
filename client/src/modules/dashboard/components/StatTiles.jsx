@@ -13,7 +13,7 @@ function Tile({ icon: Icon, tone, label, value, children }) {
         </span>
         {label}
       </p>
-      <p className="mt-2 font-display text-2xl font-extrabold text-navy-900">{value}</p>
+      <p className="mt-2 text-2xl font-extrabold tracking-tight text-navy-900 tabular-nums">{value}</p>
       <div className="mt-1 text-sm text-slate-500">{children}</div>
     </div>
   );

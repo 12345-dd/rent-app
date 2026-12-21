@@ -78,7 +78,7 @@ function Report({ report }) {
           <Logo tone="light" size="sm" />
           <div className="sm:text-right print:text-right">
             <p className="text-xs font-bold tracking-[0.2em] text-amber-300 uppercase">Month-end report</p>
-            <h1 className="mt-1 font-display text-3xl font-extrabold">{formatMonth(month)}</h1>
+            <h1 className="mt-1 text-3xl font-extrabold tracking-tight">{formatMonth(month)}</h1>
             <p className="mt-1 text-sm text-white/70">Made on {formatLongDate(report.today)}</p>
           </div>
         </div>
@@ -281,7 +281,7 @@ function Figure({ label, value, note, tone }) {
   return (
     <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200 break-inside-avoid">
       <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className={`mt-1 font-display text-xl font-extrabold ${color}`}>{value}</p>
+      <p className={`mt-1 text-xl font-extrabold tracking-tight tabular-nums ${color}`}>{value}</p>
       {note && <p className="mt-0.5 text-xs text-slate-500">{note}</p>}
     </div>
   );
