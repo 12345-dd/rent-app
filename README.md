@@ -254,6 +254,6 @@ The code is in `client/src/shared/pwa/`.
 
 Free on Vercel (app) + Render (API) + MongoDB Atlas (database), kept awake by UptimeRobot:
 see **[DEPLOY.md](DEPLOY.md)** for every step. `GET /api/health` is the public address
-UptimeRobot checks; `npm run copy-to-atlas` (in `server/`) copies the data to Atlas and
-makes backups.
+UptimeRobot checks. The live database starts empty and stays separate from the local one;
+`npm run copy-to-atlas` (in `server/`) is for backups.
 

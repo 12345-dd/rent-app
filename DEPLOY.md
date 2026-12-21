@@ -49,21 +49,15 @@ build from GitHub, and they rebuild by themselves on every later push.
    This full string is your **Atlas URI**. Treat it like a password: never commit it or
    share it.
 
-## 2. Copy your current data to Atlas
+## 2. Start the live database empty
 
-On your computer, in `server/` (it reads your local database from `server/.env` and only
-reads it):
+The live app starts with **its own, empty** database: your local data stays on your
+computer and is not copied. On first use, log in and add the houses, rooms and families
+there. Keep the Atlas URI in `server/.env` as `ATLAS_URI` (nothing reads that name; it's
+there so you can paste it into Render).
 
-```powershell
-cd C:\project\server
-$env:TARGET_URI="<your Atlas URI>"
-npm run copy-to-atlas
-Remove-Item Env:TARGET_URI
-```
-
-It prints every collection with its count and `ok`, then `Done. Every collection matches.`
-It refuses to copy into a database that already has data. (Use `--replace` only if you
-really want to overwrite Atlas with your local data.)
+(`npm run copy-to-atlas` exists for backups, below. It can also copy local data to an
+empty Atlas database, if you ever decide you want that.)
 
 ## 3. Render (the API)
 
