@@ -100,6 +100,11 @@ empty Atlas database, if you ever decide you want that.)
 2. **Root Directory**: `client` (click *Edit*). Framework: **Vite** (detected).
 3. **Environment Variables**: `VITE_API_URL` = `https://rent-manager-api.onrender.com/api`
    (your Render address + `/api`).
+   - It **must end in `/api`**. Without it every request goes to the wrong address and login
+     fails.
+   - Set its type to **Config**, not Secret. Vercel refuses a Secret whose name starts with
+     `VITE_`, because those values end up in the app's code. That's fine here: it's only the
+     API's public address. Never put a password in a `VITE_` setting.
 4. **Deploy**. You get an address like `https://project-xyz.vercel.app`. A nicer one:
    *Settings → Domains*, e.g. `rent-manager-mayur.vercel.app`.
 
@@ -174,3 +179,5 @@ baked in at build time.
 | Render log: *Could not connect to MongoDB* | Password in the URI, or Atlas Network Access (step 1.4) |
 | Render log: *Invalid environment configuration* | It lists the bad variable (e.g. a name in `APP_ADMINS` that isn't in `APP_USERS`) |
 | 404 after refreshing a page | Vercel Root Directory must be `client` (that's where `vercel.json` is) |
+| Old address still opens but says *Cannot reach the server* | That's the browser's saved copy of the installed app: clear that site's data (or uninstall it) and use the current address |
+| Changed `VITE_API_URL` but nothing changed | Redeploy in Vercel: the address is built into the app |
