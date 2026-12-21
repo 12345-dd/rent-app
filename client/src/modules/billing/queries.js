@@ -58,7 +58,7 @@ export function useDeleteBill() {
       queryClient.invalidateQueries({
         // balances (payments) and billing lists, but not the deleted bill itself
         predicate: ({ queryKey }) =>
-          queryKey[0] === 'payments' || (queryKey[0] === billingKeys.all[0] && queryKey[2] !== 'bill'),
+          queryKey[0] === 'payments' || (queryKey[0] === billingKeys.all[0] && queryKey[1] !== 'bill'),
       }),
   });
 }

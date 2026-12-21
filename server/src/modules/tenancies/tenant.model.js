@@ -22,21 +22,7 @@ const idProofSchema = new mongoose.Schema(
     type: { type: String, enum: [...ID_PROOF_TYPES, null], default: null },
     // Only the last 4 characters are ever stored, never the full Aadhaar number.
     last4: { type: String, default: '', match: /^([A-Z0-9]{4})?$/ },
-    // The uploaded photo/PDF. `key` points into private storage; it is never
-    // sent to the browser (see toJSON below). The file is fetched through
-    // GET /api/tenants/:id/id-proof, which requires login.
-    file: {
-      type: new mongoose.Schema(
-        {
-          key: { type: String, required: true },
-          mimeType: { type: String, required: true },
-          size: { type: Number, required: true },
-          uploadedAt: { type: Date, required: true },
-        },
-        { _id: false },
-      ),
-      default: null,
-    },
+    // No photo of the ID is kept, only these two fields.
   },
   { _id: false },
 );
@@ -63,9 +49,6 @@ const tenantSchema = new mongoose.Schema(
     toJSON: {
       transform(_doc, ret) {
         delete ret.__v;
-        // The browser only needs to know a file exists and what kind it is.
-        const file = ret.idProof?.file;
-        if (file) ret.idProof.file = { mimeType: file.mimeType, uploadedAt: file.uploadedAt };
         return ret;
       },
     },

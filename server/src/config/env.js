@@ -42,8 +42,6 @@ const envSchema = z.object({
         ),
     ),
   CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
-  // Private folder for ID proof photos, relative to the server folder. Never served publicly.
-  UPLOAD_DIR: z.string().min(1).default('uploads'),
 });
 
 const parsed = envSchema.safeParse(process.env);

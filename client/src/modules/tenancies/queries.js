@@ -5,7 +5,6 @@ export const tenancyKeys = {
   all: ['tenancies'],
   list: (status) => ['tenancies', 'list', status],
   detail: (id) => ['tenancies', id],
-  idProof: (tenantId, uploadedAt) => ['tenants', tenantId, 'id-proof', uploadedAt],
 };
 
 /** Everyone living in the houses now (active + on notice). */
@@ -42,21 +41,6 @@ export function useUpdateTenant(tenantId) {
       queryClient.invalidateQueries({ queryKey: tenancyKeys.all });
       queryClient.invalidateQueries({ queryKey: ['houses'] });
     },
-  });
-}
-
-/**
- * The ID photo as a Blob. `uploadedAt` is part of the key, so a replaced photo
- * is fetched again. Not kept in memory after the viewer closes (gcTime 0):
- * it's private data.
- */
-export function useIdProofFile(tenantId, uploadedAt, enabled) {
-  return useQuery({
-    queryKey: tenancyKeys.idProof(tenantId, uploadedAt),
-    queryFn: () => tenanciesApi.getIdProof(tenantId),
-    enabled,
-    staleTime: Infinity,
-    gcTime: 0,
   });
 }
 

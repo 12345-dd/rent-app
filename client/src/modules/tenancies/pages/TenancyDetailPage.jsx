@@ -4,7 +4,6 @@ import {
   Briefcase,
   CalendarDays,
   DoorOpen,
-  Eye,
   IdCard,
   MapPin,
   Pencil,
@@ -23,7 +22,6 @@ import { ordinal } from '../../../shared/utils/ordinal';
 import { formatPhone } from '../../../shared/utils/phone';
 import { EditTenantDialog } from '../components/EditTenantDialog';
 import { EditTermsDialog } from '../components/EditTermsDialog';
-import { IdProofViewer } from '../components/IdProofViewer';
 import { CancelNoticeDialog, NoticeDialog } from '../components/NoticeDialog';
 import { SettlementCard } from '../components/SettlementCard';
 import { ID_PROOF_LABEL, PAYMENT_MODE_LABEL, TENANCY_STATUS } from '../constants';
@@ -35,7 +33,6 @@ export function TenancyDetailPage() {
   const { data: tenancy, isPending, error } = useTenancy(tenancyId);
   const [editing, setEditing] = useState(false);
   const [editingTerms, setEditingTerms] = useState(false);
-  const [viewingId, setViewingId] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
@@ -147,32 +144,21 @@ export function TenancyDetailPage() {
               <span className="font-mono tracking-widest text-slate-500">···· {tenant.idProof.last4}</span>
             </p>
           ) : (
-            <p className="text-slate-500">Not added yet.</p>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            {tenant.idProof?.file ? (
-              <button
-                type="button"
-                onClick={() => setViewingId(true)}
-                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-navy-900 px-4 font-bold text-white hover:bg-navy-950"
-              >
-                <Eye size={18} aria-hidden="true" />
-                View photo
-              </button>
-            ) : (
+            <>
+              <p className="text-slate-500">Not added yet.</p>
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="inline-flex min-h-12 items-center gap-2 rounded-lg px-4 font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+                className="mt-3 inline-flex min-h-12 items-center gap-2 rounded-lg px-4 font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
               >
-                {tenant.idProof?.type ? 'Add photo' : 'Add ID proof'}
+                Add ID proof
               </button>
-            )}
-            <span className="flex items-center gap-1.5 text-xs text-slate-500">
-              <ShieldCheck size={14} aria-hidden="true" />
-              Private: visible only after login
-            </span>
-          </div>
+            </>
+          )}
+          <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+            <ShieldCheck size={14} aria-hidden="true" />
+            Only the last 4 digits are kept, never the full number or a photo
+          </p>
         </Card>
       </div>
 
@@ -182,7 +168,6 @@ export function TenancyDetailPage() {
 
       {editing && <EditTenantDialog open onClose={() => setEditing(false)} tenant={tenant} />}
       {editingTerms && <EditTermsDialog open onClose={() => setEditingTerms(false)} tenancy={tenancy} />}
-      <IdProofViewer open={viewingId} onClose={() => setViewingId(false)} tenant={tenant} />
       {noticeOpen && <NoticeDialog open onClose={() => setNoticeOpen(false)} tenancy={tenancy} />}
       {cancelOpen && <CancelNoticeDialog open onClose={() => setCancelOpen(false)} tenancy={tenancy} />}
     </section>

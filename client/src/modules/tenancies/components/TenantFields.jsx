@@ -2,8 +2,8 @@ import { Briefcase, MapPin, Phone, Plus, Trash2, UserRound, UsersRound } from 'l
 import { useFieldArray } from 'react-hook-form';
 import { SelectField } from '../../../shared/ui/SelectField';
 import { TextField } from '../../../shared/ui/TextField';
+import { registerMobile } from '../../../shared/utils/phone';
 import { ID_PROOF_OPTIONS, RELATION_SUGGESTIONS } from '../constants';
-import { IdPhotoInput } from './IdPhotoInput';
 
 /**
  * The family's details, as form sections that work with React Hook Form.
@@ -34,12 +34,9 @@ export function HeadOfFamilyFields({ register, errors }) {
       <TextField
         label="Mobile number"
         icon={Phone}
-        type="tel"
-        inputMode="tel"
-        autoComplete="off"
-        placeholder="e.g. 98765 43210"
+        placeholder="10 digits, e.g. 9876543210"
         error={errors.phone?.message}
-        {...register('phone')}
+        {...registerMobile(register, 'phone')}
       />
       <TextField
         label="Occupation (optional)"
@@ -72,11 +69,9 @@ export function EmergencyContactFields({ register, errors }) {
       <TextField
         label="Mobile number (optional)"
         icon={Phone}
-        type="tel"
-        inputMode="tel"
-        placeholder="e.g. 98765 43210"
+        placeholder="10 digits, e.g. 9876543210"
         error={errors.emergencyPhone?.message}
-        {...register('emergencyPhone')}
+        {...registerMobile(register, 'emergencyPhone')}
       />
     </div>
   );
@@ -157,13 +152,12 @@ export function MembersField({ control, register, errors }) {
 }
 
 /**
- * ID type, last 4 characters, and the photo. Only the last 4 are typed: the
- * full Aadhaar number is never stored.
+ * ID type and its last 4 characters. Only the last 4 are typed: the full
+ * Aadhaar number is never stored, and no photo of the ID is kept.
  */
-export function IdProofFields({ register, control, errors, photo, onPhotoChange, existingFile, required }) {
+export function IdProofFields({ register, control, errors, required }) {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
         <SelectField
           label={required ? 'ID proof type' : 'ID proof type (optional)'}
           options={[{ value: '', label: 'Choose…' }, ...ID_PROOF_OPTIONS]}
@@ -181,8 +175,6 @@ export function IdProofFields({ register, control, errors, photo, onPhotoChange,
           error={errors.idLast4?.message}
           {...register('idLast4')}
         />
-      </div>
-      <IdPhotoInput value={photo} onChange={onPhotoChange} existingFile={existingFile} />
     </div>
   );
 }

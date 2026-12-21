@@ -25,7 +25,7 @@ export function FamilyPaymentsCard({ family, onRecord, onDelete }) {
     .toUpperCase();
 
   return (
-    <article className="flex flex-col rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
+    <article className="flex min-w-0 flex-col rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
       <header className="flex items-start gap-3 p-4 pb-3">
         <span
           aria-hidden="true"
@@ -48,11 +48,11 @@ export function FamilyPaymentsCard({ family, onRecord, onDelete }) {
       </header>
 
       <dl className="mx-4 grid grid-cols-2 gap-2">
-        <div className="rounded-xl bg-emerald-50 px-3 py-2 ring-1 ring-emerald-100">
+        <div className="min-w-0 rounded-xl bg-emerald-50 px-3 py-2 ring-1 ring-emerald-100">
           <dt className="text-[11px] font-bold tracking-wide text-emerald-700 uppercase">Paid in all</dt>
           <dd className="truncate text-lg font-black text-emerald-800">{formatRupees(totalPaid)}</dd>
         </div>
-        <div className="rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200/70">
+        <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200/70">
           <dt className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">Payments</dt>
           <dd className="truncate text-lg font-black text-navy-900">
             {payments.length}

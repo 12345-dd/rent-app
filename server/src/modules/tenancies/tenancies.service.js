@@ -1,22 +1,10 @@
 import mongoose from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
 import { runInTransaction } from '../../shared/db/transaction.js';
-import { detectFileType } from '../../shared/http/upload.js';
-import { deleteFile, openFile, saveFile } from '../../shared/storage/privateFiles.js';
 import { addDaysISO, dateToISO, isoToDate, rentMonthStart, todayISO } from '../../shared/utils/date.js';
 import { claimVacantRoom, getRoomWithHouse, releaseRoom, roomHasMeter, setRoomNotice } from '../houses/index.js';
 import { Tenancy } from './tenancy.model.js';
 import { Tenant } from './tenant.model.js';
-
-const ID_PROOF_FOLDER = 'id-proofs';
-
-/** Saves an uploaded ID photo to private storage; returns what the Tenant stores. */
-async function storeIdFile(file) {
-  if (!file) return null;
-  const { extension, mimeType } = detectFileType(file.buffer);
-  const key = await saveFile(ID_PROOF_FOLDER, file.buffer, extension);
-  return { key, mimeType, size: file.size, uploadedAt: new Date() };
-}
 
 /** What the API returns for one tenancy: tenant, room, house and names of who did what. */
 function findTenancyDetail(filter) {
@@ -43,7 +31,7 @@ export async function getTenancy(id) {
  * points at a room which isn't marked occupied, or the other way round.
  * With it, either everything is saved or nothing is.
  */
-export async function moveIn(input, file, user) {
+export async function moveIn(input, user) {
   const { room, house } = await getRoomWithHouse(input.room);
   if (room.status !== 'vacant') {
     throw AppError.conflict(`${room.name} already has a tenant`);
@@ -72,50 +60,38 @@ export async function moveIn(input, file, user) {
         receivedBeforeApp: false,
       };
 
-  // The file is saved first (the database can't roll back a file), and
-  // deleted again below if the database part fails.
-  const idFile = await storeIdFile(file);
-
   // Creating the id up front lets the room point at the tenancy in the same transaction.
   const tenancyId = new mongoose.Types.ObjectId();
 
-  try {
-    await runInTransaction(async (session) => {
-      // Claim the room first: if it was taken a moment ago, we stop before creating anything.
-      await claimVacantRoom(room._id, tenancyId, session);
+  await runInTransaction(async (session) => {
+    // Claim the room first: if it was taken a moment ago, we stop before creating anything.
+    await claimVacantRoom(room._id, tenancyId, session);
 
-      const [tenant] = await Tenant.create(
-        [{ ...input.tenant, idProof: { ...input.tenant.idProof, file: idFile }, createdBy: user.id }],
-        { session },
-      );
+    const [tenant] = await Tenant.create([{ ...input.tenant, createdBy: user.id }], { session });
 
-      await Tenancy.create(
-        [
-          {
-            _id: tenancyId,
-            room: room._id,
-            house: house._id,
-            tenant: tenant._id,
-            isExisting: input.isExisting,
-            originalMoveInDate: input.isExisting && input.originalMoveInDate ? isoToDate(input.originalMoveInDate) : null,
-            // Existing family: from the rent month running now, counted from the day they moved in.
-            startDate: isoToDate(input.isExisting ? rentMonthStart(input.originalMoveInDate) : input.startDate),
-            rent: input.rent,
-            dueDay: input.dueDay,
-            noticePeriodDays: input.noticePeriodDays,
-            startMeterReading: hasMeter ? input.startMeterReading : null,
-            openingBalance: input.isExisting ? input.openingBalance : 0,
-            deposit,
-            createdBy: user.id,
-          },
-        ],
-        { session },
-      );
-    });
-  } catch (err) {
-    await deleteFile(idFile?.key);
-    throw err;
-  }
+    await Tenancy.create(
+      [
+        {
+          _id: tenancyId,
+          room: room._id,
+          house: house._id,
+          tenant: tenant._id,
+          isExisting: input.isExisting,
+          originalMoveInDate: input.isExisting && input.originalMoveInDate ? isoToDate(input.originalMoveInDate) : null,
+          // Existing family: from the rent month running now, counted from the day they moved in.
+          startDate: isoToDate(input.isExisting ? rentMonthStart(input.originalMoveInDate) : input.startDate),
+          rent: input.rent,
+          dueDay: input.dueDay,
+          noticePeriodDays: input.noticePeriodDays,
+          startMeterReading: hasMeter ? input.startMeterReading : null,
+          openingBalance: input.isExisting ? input.openingBalance : 0,
+          deposit,
+          createdBy: user.id,
+        },
+      ],
+      { session },
+    );
+  });
 
   return getTenancy(tenancyId);
 }
@@ -140,19 +116,14 @@ export async function listTenancies({ status }) {
 }
 
 /**
- * Updates a family's details (e.g. an existing tenant's details filled in
- * later) and/or replaces the ID photo. The old photo is deleted only after
- * the new one is saved, so a failure never leaves the tenant without one.
+ * Updates a family's details (e.g. an existing tenant's details filled in later).
  */
-export async function updateTenant(id, changes, file) {
+export async function updateTenant(id, changes) {
   const tenant = await Tenant.findById(id);
   if (!tenant) throw AppError.notFound('Tenant not found');
-  if (Object.keys(changes).length === 0 && !file) {
+  if (Object.keys(changes).length === 0) {
     throw AppError.badRequest('Nothing to update');
   }
-
-  const oldFileKey = file ? tenant.idProof?.file?.key : null;
-  const newFile = await storeIdFile(file);
 
   const { idProof, ...rest } = changes;
   tenant.set(rest);
@@ -160,27 +131,8 @@ export async function updateTenant(id, changes, file) {
     tenant.idProof.type = idProof.type;
     tenant.idProof.last4 = idProof.last4;
   }
-  if (newFile) tenant.idProof.file = newFile;
-
-  try {
-    await tenant.save();
-  } catch (err) {
-    await deleteFile(newFile?.key);
-    throw err;
-  }
-  await deleteFile(oldFileKey);
+  await tenant.save();
   return tenant;
-}
-
-/** The ID photo of a tenant, for streaming to a logged-in user. */
-export async function getIdProofFile(tenantId) {
-  const tenant = await Tenant.findById(tenantId).select('idProof.file');
-  const file = tenant?.idProof?.file;
-  if (!file) throw AppError.notFound('No ID proof photo uploaded');
-
-  const opened = await openFile(file.key);
-  if (!opened) throw AppError.notFound('The ID proof file is missing');
-  return { ...opened, mimeType: file.mimeType };
 }
 
 /**

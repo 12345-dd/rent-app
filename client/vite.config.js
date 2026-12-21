@@ -44,7 +44,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,ico,woff2}'],
         navigateFallback: '/index.html',
         // Server routes must always hit the network, never the cached app shell.
-        navigateFallbackDenylist: [/^\/api/, /^\/uploads/],
+        navigateFallbackDenylist: [/^\/api/],
         cleanupOutdatedCaches: true,
       },
       // Also on in `npm run dev`, so the browser offers to install the app there too

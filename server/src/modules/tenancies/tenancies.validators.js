@@ -95,7 +95,7 @@ const existingTenantSchema = z.object({
   idProof: optionalIdProof.default({ type: null, last4: '' }),
 });
 
-/** PATCH /api/tenants/:id: only the fields sent change; the ID photo may come as a file. */
+/** PATCH /api/tenants/:id: only the fields sent change. */
 export const updateTenantSchema = z
   .object({ ...tenantFields, idProof: optionalIdProof })
   .partial();

@@ -1,4 +1,4 @@
-import { ArrowLeft, DoorOpen, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, DoorOpen, MapPin, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
@@ -220,6 +220,16 @@ function HouseHeader({ house, flatUnit, onEdit, onDelete }) {
               {house.electricityType !== 'none' && house.ratePerUnit > 0 && ` · ${formatRupees(house.ratePerUnit)} per unit`}
               {house.electricityType === 'shared' && house.ratePerUnit > 0 && ' (main meter)'}
             </Chip>
+            {house.electricityType !== 'none' && !(house.ratePerUnit > 0) && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-500 px-3 py-1 text-sm font-bold text-white hover:bg-red-600"
+              >
+                <TriangleAlert size={15} aria-hidden="true" />
+                Rate per unit missing: tap to add
+              </button>
+            )}
           </div>
         </div>
 

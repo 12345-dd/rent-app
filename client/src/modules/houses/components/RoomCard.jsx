@@ -1,4 +1,4 @@
-import { ChevronRight, DoorOpen, Gauge, Pencil, ShieldCheck, UserPlus, UserRound } from 'lucide-react';
+import { ChevronRight, DoorOpen, Gauge, Pencil, ShieldCheck, TriangleAlert, UserPlus, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatDay } from '../../../shared/utils/date';
 import { initials } from '../../../shared/utils/initials';
@@ -83,11 +83,22 @@ export function RoomCard({ room, houseId, showMeter, showOwnMeter, onEdit }) {
             <ShieldCheck size={12} className="text-slate-400" aria-hidden="true" />
             Deposit {room.defaultDeposit ? formatRupees(room.defaultDeposit) : '—'}
           </span>
-          {showOwnMeter && room.ownMeter && (
+          {showOwnMeter && room.ownMeter && room.ratePerUnit > 0 && (
             <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 ring-1 ring-slate-200">
               <Gauge size={12} className="text-slate-400" aria-hidden="true" />
-              Own meter{room.ratePerUnit > 0 && ` · ${formatRupees(room.ratePerUnit)}/unit`}
+              Own meter · {formatRupees(room.ratePerUnit)}/unit
             </span>
+          )}
+          {/* Billing refuses an own-meter room with no rate, so say so before billing day. */}
+          {showOwnMeter && room.ownMeter && !(room.ratePerUnit > 0) && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-1 text-red-700 ring-1 ring-red-300 hover:bg-red-100"
+            >
+              <TriangleAlert size={12} aria-hidden="true" />
+              Own meter · rate per unit missing
+            </button>
           )}
           {showMeter && (
             <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 ring-1 ring-slate-200">

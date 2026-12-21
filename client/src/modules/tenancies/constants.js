@@ -63,9 +63,6 @@ export const TENANCY_STATUS = {
   closed: { label: 'Moved out', pill: 'bg-slate-200 text-slate-700', dot: 'bg-slate-400' },
 };
 
-/** Biggest file the server accepts (after the photo is made smaller on the phone). */
-export const MAX_ID_FILE_MB = 5;
-
 /** Rent due day: up to the 28th, so every month (even February) has it. */
 export const DUE_DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({
   value: String(i + 1),

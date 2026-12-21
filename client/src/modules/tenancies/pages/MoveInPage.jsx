@@ -123,7 +123,6 @@ function MoveInForm({ house, room }) {
   const confirm = useConfirm();
   const [kind, setKind] = useState('new');
   const [step, setStep] = useState(0);
-  const [photo, setPhoto] = useState(null);
   const stepsRef = useRef(null);
 
   const isExisting = kind === 'existing';
@@ -194,7 +193,7 @@ function MoveInForm({ house, room }) {
     });
     if (!sure) return;
     moveIn.mutate(
-      { data: toMoveInPayload(data, { roomId: room._id, isExisting }), idPhoto: photo },
+      toMoveInPayload(data, { roomId: room._id, isExisting }),
       { onSuccess: (tenancy) => navigate(`/tenants/${tenancy._id}`, { replace: true }) },
     );
   }
@@ -271,8 +270,6 @@ function MoveInForm({ house, room }) {
                 register={register}
                 control={control}
                 errors={errors}
-                photo={photo}
-                onPhotoChange={setPhoto}
                 required={!isExisting}
               />
             </div>
@@ -291,7 +288,7 @@ function MoveInForm({ house, room }) {
           )}
 
           {step === LAST_STEP && (
-            <ReviewStep control={control} house={house} room={room} isExisting={isExisting} photo={photo} onEdit={goTo} />
+            <ReviewStep control={control} house={house} room={room} isExisting={isExisting} onEdit={goTo} />
           )}
         </div>
 
@@ -548,7 +545,7 @@ function TermsStep({ register, startDateField, sinceField, control, errors, isEx
 }
 
 /** Everything entered, grouped by step, each with an Edit link back to that step. */
-function ReviewStep({ control, house, room, isExisting, photo, onEdit }) {
+function ReviewStep({ control, house, room, isExisting, onEdit }) {
   const v = useWatch({ control });
   const rupees = (text) => formatRupees(parseRupees(text || '0') ?? 0);
   const deposit = parseRupees(v.depositAmount || '0') ?? 0;
@@ -583,7 +580,6 @@ function ReviewStep({ control, house, room, isExisting, photo, onEdit }) {
           label="ID"
           value={v.idType ? `${ID_PROOF_LABEL[v.idType]} ···· ${v.idLast4?.toUpperCase()}` : ''}
         />
-        <ReviewRow label="Photo" value={photo ? 'Attached' : 'Not attached'} />
       </ReviewGroup>
 
       <ReviewGroup title="Rent & deposit" onEdit={() => onEdit(3)}>

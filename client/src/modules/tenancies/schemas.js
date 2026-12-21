@@ -10,8 +10,14 @@ const phoneField = (label, { required = true } = {}) =>
   z
     .string()
     .transform(cleanPhone)
-    .refine((v) => (v === '' ? !required : MOBILE_PATTERN.test(v)), {
-      message: required ? `Enter a 10-digit mobile number` : `${label} must be a 10-digit mobile number`,
+    .superRefine((v, ctx) => {
+      if (v === '') {
+        if (required) ctx.addIssue({ code: 'custom', message: 'Enter the 10-digit mobile number' });
+      } else if (!/^\d{10}$/.test(v)) {
+        ctx.addIssue({ code: 'custom', message: `${label} must be exactly 10 digits (you typed ${v.replace(/\D/g, '').length})` });
+      } else if (!MOBILE_PATTERN.test(v)) {
+        ctx.addIssue({ code: 'custom', message: 'A mobile number starts with 6, 7, 8 or 9' });
+      }
     });
 
 /** A whole number typed as text ("12") -> 12. Empty -> null when not required. */
@@ -44,11 +50,11 @@ const memberSchema = z.object({
 /** Fields describing the family: used by move-in and by "Edit details". */
 const tenantFields = (idRequired) => ({
   name: z.string().trim().min(2, 'Enter the name of the head of the family').max(60, 'Name is too long'),
-  phone: phoneField('Phone'),
+  phone: phoneField('Mobile number'),
   occupation: z.string().trim().max(60, 'Too long'),
   nativeAddress: z.string().trim().max(200, 'Address is too long'),
   emergencyName: z.string().trim().max(60, 'Name is too long'),
-  emergencyPhone: phoneField('Emergency phone', { required: false }),
+  emergencyPhone: phoneField('Emergency mobile number', { required: false }),
   members: z.array(memberSchema).max(15, 'At most 15 family members'),
   idType: idRequired ? z.string().min(1, 'Choose the ID proof type') : z.string(),
   idLast4: z

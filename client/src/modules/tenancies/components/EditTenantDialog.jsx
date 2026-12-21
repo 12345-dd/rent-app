@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
@@ -28,7 +27,6 @@ export function EditTenantDialog({ open, onClose, tenant }) {
 function EditTenantForm({ tenant, onClose }) {
   const update = useUpdateTenant(tenant._id);
   const confirm = useConfirm();
-  const [photo, setPhoto] = useState(null);
   const {
     register,
     control,
@@ -42,7 +40,7 @@ function EditTenantForm({ tenant, onClose }) {
       message: `The family details of ${data.name} will be saved.`,
       confirmLabel: 'Yes, save',
     });
-    if (sure) update.mutate({ data: toTenantUpdatePayload(data), idPhoto: photo }, { onSuccess: onClose });
+    if (sure) update.mutate(toTenantUpdatePayload(data), { onSuccess: onClose });
   };
 
   return (
@@ -63,14 +61,7 @@ function EditTenantForm({ tenant, onClose }) {
       </div>
       <div>
         <SectionTitle title="ID proof" />
-        <IdProofFields
-          register={register}
-          control={control}
-          errors={errors}
-          photo={photo}
-          onPhotoChange={setPhoto}
-          existingFile={tenant.idProof?.file}
-        />
+        <IdProofFields register={register} control={control} errors={errors} />
       </div>
 
       <div className="flex gap-3 border-t border-slate-100 pt-4">

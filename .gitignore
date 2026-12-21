@@ -6,4 +6,3 @@ dist/
 .DS_Store
 
 # Uploaded ID proof photos are private data: never commit them
-server/uploads/

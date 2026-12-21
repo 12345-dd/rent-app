@@ -10,7 +10,7 @@ accounts. Built with MongoDB, Express, React and Node.js (MERN).
 | Module | What it does |
 | --- | --- |
 | **Houses & rooms** | Houses (row house with rooms, or a single flat) and rooms on the ground to 3rd floor. A colour-coded grid shows who lives where: occupied, vacant, on notice. |
-| **Tenants & move-in** | A multi-step move-in form for a **new** family or one that was **already living here before the app** (with their old dues). Family members, emergency contact, ID proof (type, last 4 digits, private photo). |
+| **Tenants & move-in** | A multi-step move-in form for a **new** family or one that was **already living here before the app** (with their old dues). Family members, emergency contact, ID proof (type and last 4 digits only, no photo). |
 | **Monthly billing** | One screen per house: enter each room's meter reading, preview, generate. Rent + electricity (room submeter: units × the house rate; shared house: the main meter's (reading now − last reading) × the house rate, split per room or per person; a room in a shared house, such as the ground floor, can have its own meter with its own rate per unit) + extra charges. Printable bill with bill number and amount in words. |
 | **Payments & ledger** | Record cash/UPI payments (part or advance). Each family has a statement with a running balance. Money pays old dues first, then the oldest bill. |
 | **Dashboard** | Rooms filled, rent due and collected this month, how much is owed and late, deposits held, bills that should have been made, each family's rent status, a 6-month due vs collected chart and recent payments. A month-end report (who paid, who still owes, money received) to save as a PDF, highlighted on the last two days of the month. |
@@ -129,9 +129,10 @@ The client is checked with `npm run lint` in `client/`.
   mounted once in `server/src/routes.js`, so a new route can't be left unprotected by mistake.
 - Every request body, query and URL id is validated with Zod on the server. Forms are also
   validated with Zod in the browser.
-- ID proofs: only the type and the **last 4 digits** are stored, never a full Aadhaar number.
-  Photos are saved in a private folder (`UPLOAD_DIR`) that is never served publicly. They are
-  streamed only to a logged-in user, with `Cache-Control: private, no-store`.
+- ID proofs: only the type and the **last 4 digits** are stored, never a full Aadhaar number
+  and never a photo of the card.
+- Mobile numbers are exactly 10 digits starting with 6–9. The boxes take digits only and drop
+  a typed or pasted `+91` / `0`; the server checks the same rule.
 - Secrets live in `server/.env` only.
 
 ## Project structure (modular monolith)
@@ -195,13 +196,13 @@ GET    /api/houses/:id                      PATCH  /api/houses/:id
 DELETE /api/houses/:id                      GET    /api/houses/:id/rooms
 POST   /api/rooms                           PATCH  /api/rooms/:id
 
-POST   /api/tenancies/move-in               (JSON, or multipart with an ID photo)
+POST   /api/tenancies/move-in
 GET    /api/tenancies?status=active,notice,closed
 GET    /api/tenancies/:id                   PATCH  /api/tenancies/:id          (rent terms)
 POST   /api/tenancies/:id/notice            DELETE /api/tenancies/:id/notice   (cancel)
 POST   /api/tenancies/:id/settlement-preview
 POST   /api/tenancies/:id/move-out
-PATCH  /api/tenants/:id                     GET    /api/tenants/:id/id-proof
+PATCH  /api/tenants/:id
 
 GET    /api/billing/sheet?house=&month=     GET    /api/billing/overdue
 POST   /api/billing/preview                 POST   /api/billing/generate
@@ -239,7 +240,7 @@ log in on it.
 How it works: `vite.config.js` holds the app's name, colours and icons (`public/pwa/`), and
 `npm run build` writes the manifest and a service worker (`dist/sw.js`) that saves **only the
 app's own files** (JS, CSS, fonts, icons), so the app opens fast and still opens without
-internet (it then says it is offline). API answers and ID photos are never saved on the device.
+internet (it then says it is offline). API answers are never saved on the device.
 The service worker also runs during `npm run dev`, so you can install from there too; in dev it
 saves only the start page, and your code still loads fresh on every reload.
 The code is in `client/src/shared/pwa/`.
@@ -249,8 +250,5 @@ The code is in `client/src/shared/pwa/`.
 - Use a MongoDB Atlas connection string for `MONGODB_URI` and set `NODE_ENV=production`.
 - Set `CLIENT_ORIGIN` to the deployed client's URL, and build the client with
   `VITE_API_URL=https://<api-host>/api npm run build`.
-- ID photos are stored on the server's disk (`UPLOAD_DIR`). On a host whose disk is wiped on
-  every deploy, move them to private cloud storage (for example Cloudinary with authenticated
-  delivery) first.
 - Host the client so every path (for example `/billing`) serves `index.html`, and serve
   `sw.js` with `Cache-Control: no-cache` so phones pick up new versions straight away.
