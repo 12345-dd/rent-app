@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 import { useAuth } from '../../modules/auth';
 import { initials } from '../../shared/utils/initials';
+import { InstallAppButton } from '../../shared/pwa/InstallApp';
 import { NAV_SECTIONS } from './navItems';
 
 const ALL_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
@@ -187,6 +188,8 @@ function MenuSheet({ onClose }) {
             </ul>
           </div>
         ))}
+
+        <InstallAppButton variant="menu" onOpen={onClose} />
 
         <button
           type="button"

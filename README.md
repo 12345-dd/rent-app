@@ -213,6 +213,32 @@ GET    /api/dashboard
 `settlement-preview` is a POST, not a GET, because it needs a body: the move-out date, the
 final meter reading and the deductions.
 
+## Install as an app (PWA)
+
+The client can be installed on a phone or computer and then opens from its own icon, full
+screen, like a normal app. It is still the same website, so everyone sees the same data. It is
+set up the same way as the HRMS portal (`vite-plugin-pwa`).
+
+- **Install app** button: under the login form, in the sidebar (computer) and in the phone
+  Menu. Where the browser allows it (Chrome/Edge, Android) it installs in one tap; on an
+  iPhone it shows the steps (Safari: Share > **Add to Home Screen**). It hides itself once the
+  app is installed.
+- **New versions:** after you deploy, a card says **Update available** with **Reload now** /
+  **Later**. It never reloads on its own, so a half-filled form is not lost. An open app
+  checks for a new version every hour.
+
+Installing only works from an **https://** address (or `localhost` on your own computer), so
+other people's phones need the deployed site, not the dev server. Only the APP_USERS names can
+log in on it.
+
+How it works: `vite.config.js` holds the app's name, colours and icons (`public/pwa/`), and
+`npm run build` writes the manifest and a service worker (`dist/sw.js`) that saves **only the
+app's own files** (JS, CSS, fonts, icons), so the app opens fast and still opens without
+internet (it then says it is offline). API answers and ID photos are never saved on the device.
+The service worker also runs during `npm run dev`, so you can install from there too; in dev it
+saves only the start page, and your code still loads fresh on every reload.
+The code is in `client/src/shared/pwa/`.
+
 ## Deploying (later)
 
 - Use a MongoDB Atlas connection string for `MONGODB_URI` and set `NODE_ENV=production`.
@@ -221,3 +247,5 @@ final meter reading and the deductions.
 - ID photos are stored on the server's disk (`UPLOAD_DIR`). On a host whose disk is wiped on
   every deploy, move them to private cloud storage (for example Cloudinary with authenticated
   delivery) first.
+- Host the client so every path (for example `/billing`) serves `index.html`, and serve
+  `sw.js` with `Cache-Control: no-cache` so phones pick up new versions straight away.

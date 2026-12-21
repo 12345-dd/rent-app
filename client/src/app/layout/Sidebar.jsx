@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router';
 import { useAuth } from '../../modules/auth';
 import { initials } from '../../shared/utils/initials';
 import { Logo } from '../../shared/ui/Logo';
+import { InstallAppButton } from '../../shared/pwa/InstallApp';
 import { NAV_SECTIONS } from './navItems';
 
 /**
@@ -78,6 +79,7 @@ export function Sidebar({ collapsed, onToggleCollapsed }) {
 
       {/* footer: profile card */}
       <div className="shrink-0 border-t border-slate-100 p-3">
+        <InstallAppButton variant="sidebar" collapsed={collapsed} />
         <div
           className={`flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 ${
             collapsed ? 'justify-center p-1.5' : 'p-2.5'

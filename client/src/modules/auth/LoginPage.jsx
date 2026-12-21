@@ -21,6 +21,7 @@ import { TextField } from '../../shared/ui/TextField';
 import { useAuth } from './useAuth';
 import { loginSchema } from './schemas';
 import { authStorage } from '../../shared/utils/authStorage';
+import { InstallAppButton } from '../../shared/pwa/InstallApp';
 
 /* ───────────── Decorative pieces (hidden from screen readers) ───────────── */
 
@@ -230,6 +231,7 @@ export function LoginPage() {
             <ShieldCheck className="size-3.5 text-navy-900" aria-hidden="true" />
             Private app · family use only
           </p>
+          <InstallAppButton variant="login" />
         </div>
       </section>
     </main>

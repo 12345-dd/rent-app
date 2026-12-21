@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import '@fontsource-variable/plus-jakarta-sans';
 import App from './app/App.jsx';
+import { PwaUpdatePrompt } from './shared/pwa/PwaUpdatePrompt';
+// Catches the browser's install offer before React mounts; marks app vs browser.
+import './shared/pwa/pwaInstall';
 import { AuthProvider } from './modules/auth';
 import './index.css';
 
@@ -23,6 +26,7 @@ createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
+          <PwaUpdatePrompt />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
