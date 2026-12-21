@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Check, Copy, Download, EllipsisVertical, Share, SquarePlus } from 'lucide-react';
+import { Check, Copy, Download, EllipsisVertical, Share, Smartphone, SquarePlus } from 'lucide-react';
 import { Step } from './InstallApp';
-import { isInAppBrowser, isIos, isIosSafari, isStandalone, promptInstall } from './pwaInstall';
+import { isAndroid, isInAppBrowser, isIos, isIosSafari, isStandalone, promptInstall } from './pwaInstall';
 import { useInstallState } from './useInstallState';
 
 /**
@@ -11,6 +11,7 @@ import { useInstallState } from './useInstallState';
  * - iPhone Safari: the two Share → Add to Home Screen steps (Apple has no button)
  * - inside WhatsApp & co.: "open this in Chrome / Safari" + copy link
  * - already installed: "Open the app"
+ * - Android: also a "Download the Android app" link to the APK (works in any browser)
  * A website can't install itself without the person's tap: browsers don't allow it.
  */
 export function InstallPage() {
@@ -113,6 +114,15 @@ export function InstallPage() {
           Install the family app: it opens from your home screen, full screen, like any other app.
         </p>
         <div className="mt-6">{body}</div>
+        {isAndroid() && !isStandalone() && !done && !installed && (
+          <a
+            href="/rent-manager.apk"
+            download
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-navy-900 py-3 text-sm font-bold text-navy-900"
+          >
+            <Smartphone size={18} aria-hidden="true" /> Download the Android app (APK)
+          </a>
+        )}
         <p className="mt-6 text-center text-xs text-slate-500">
           Then log in with <b>your name</b> and the <b>family password</b>.
         </p>

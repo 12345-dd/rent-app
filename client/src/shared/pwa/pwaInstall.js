@@ -33,6 +33,9 @@ export const isIos = () =>
 /** Only Safari can add to the home screen on older iOS; other iOS browsers get the Safari hint. */
 export const isIosSafari = () => isIos() && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent);
 
+/** Android phone or tablet: these can also install the APK file from /rent-manager.apk. */
+export const isAndroid = () => /Android/i.test(navigator.userAgent);
+
 /**
  * A browser inside another app (WhatsApp, Instagram, Facebook...). Those can't
  * install, so the /install page asks to open the link in Chrome or Safari.

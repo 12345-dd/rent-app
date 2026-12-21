@@ -7,3 +7,8 @@ dist/
 
 # Uploaded ID proof photos are private data: never commit them
 client/dev-dist/
+
+# Android app signing key (from PWABuilder): never commit
+*.keystore
+*.jks
+signing-key-info.txt
