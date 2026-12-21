@@ -6,13 +6,15 @@ import { tenanciesRouter, tenantsRouter } from './modules/tenancies/index.js';
 import { paymentsRouter } from './modules/payments/index.js';
 import { dashboardRouter } from './modules/dashboard/index.js';
 import { moveOutRouter } from './modules/moveout/index.js';
+import { health } from './shared/http/health.js';
 
 /**
  * Every module's routes are mounted here, under /api.
  */
 const router = Router();
 
-// Public: only login (and /auth/me, which checks the token itself).
+// Public: the health check (for UptimeRobot) and login (/auth/me checks the token itself).
+router.get('/health', health);
 router.use('/auth', authRouter);
 
 // Everything mounted below this line requires a valid token.

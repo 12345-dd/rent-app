@@ -250,10 +250,10 @@ The service worker also runs during `npm run dev`, so you can install from there
 saves only the start page, and your code still loads fresh on every reload.
 The code is in `client/src/shared/pwa/`.
 
-## Deploying (later)
+## Deploying
 
-- Use a MongoDB Atlas connection string for `MONGODB_URI` and set `NODE_ENV=production`.
-- Set `CLIENT_ORIGIN` to the deployed client's URL, and build the client with
-  `VITE_API_URL=https://<api-host>/api npm run build`.
-- Host the client so every path (for example `/billing`) serves `index.html`, and serve
-  `sw.js` with `Cache-Control: no-cache` so phones pick up new versions straight away.
+Free on Vercel (app) + Render (API) + MongoDB Atlas (database), kept awake by UptimeRobot:
+see **[DEPLOY.md](DEPLOY.md)** for every step. `GET /api/health` is the public address
+UptimeRobot checks; `npm run copy-to-atlas` (in `server/`) copies the data to Atlas and
+makes backups.
+

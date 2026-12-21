@@ -51,7 +51,12 @@ const envSchema = z.object({
         .map((name) => name.trim().replace(/\s+/g, ' '))
         .filter(Boolean),
     ),
-  CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
+  // The site allowed to call the API (CORS). A browser sends it without a
+  // trailing "/", so one pasted with it ("https://x.vercel.app/") is trimmed.
+  CLIENT_ORIGIN: z
+    .url()
+    .default('http://localhost:5173')
+    .transform((url) => url.replace(/\/+$/, '')),
 });
 
 const parsed = envSchema
