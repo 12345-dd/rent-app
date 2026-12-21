@@ -33,6 +33,14 @@ export const isIos = () =>
 /** Only Safari can add to the home screen on older iOS; other iOS browsers get the Safari hint. */
 export const isIosSafari = () => isIos() && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent);
 
+/**
+ * A browser inside another app (WhatsApp, Instagram, Facebook...). Those can't
+ * install, so the /install page asks to open the link in Chrome or Safari.
+ * WhatsApp often uses a normal Chrome tab on Android, which this can't detect;
+ * the page's Android steps mention "Open in Chrome" for that case.
+ */
+export const isInAppBrowser = () => /; wv\)|FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat/i.test(navigator.userAgent);
+
 /** The app is on this device (it may still be opened in a browser tab now and then). */
 export const isInstalledHere = () => isStandalone() || localStorage.getItem(INSTALLED_KEY) === '1';
 

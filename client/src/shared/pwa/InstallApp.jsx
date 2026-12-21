@@ -1,27 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, EllipsisVertical, Share, Smartphone, SquarePlus, X } from 'lucide-react';
-import {
-  canPromptInstall,
-  isInstalledHere,
-  isIos,
-  isIosSafari,
-  isPhoneOrTablet,
-  onInstallChange,
-  promptInstall,
-} from './pwaInstall';
+import { isIos, isIosSafari, promptInstall } from './pwaInstall';
+import { useInstallState } from './useInstallState';
 
-/** Re-renders when the browser's install offer appears or the app gets installed. */
-function useInstallState() {
-  const canPrompt = useSyncExternalStore(onInstallChange, canPromptInstall, () => false);
-  const installed = useSyncExternalStore(onInstallChange, isInstalledHere, () => false);
-  // Phones always get the button (iPhone has no install API, so it shows the steps);
-  // computers only when the browser can actually install.
-  const show = !installed && (canPrompt || isPhoneOrTablet());
-  return { canPrompt, show };
-}
-
-function Step({ n, children }) {
+export function Step({ n, children }) {
   return (
     <p className="flex items-center gap-2.5 text-[13px] text-slate-700">
       <span className="grid size-5 shrink-0 place-items-center rounded-full bg-navy-900 text-[10px] font-bold text-white">

@@ -8,11 +8,14 @@ import { MoveOutPage } from '../modules/moveout';
 import { AppLayout } from './layout/AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { PaymentsPage } from '../modules/payments';
+import { InstallPage } from '../shared/pwa/InstallPage';
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      {/* Public: the link to send the family to install the app. */}
+      <Route path="/install" element={<InstallPage />} />
 
       {/* Everything inside ProtectedRoute requires login. */}
       <Route element={<ProtectedRoute />}>
