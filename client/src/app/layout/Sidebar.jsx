@@ -5,6 +5,7 @@ import { initials } from '../../shared/utils/initials';
 import { Logo } from '../../shared/ui/Logo';
 import { InstallAppButton } from '../../shared/pwa/InstallApp';
 import { NAV_SECTIONS } from './navItems';
+import { useLogOut } from './useLogOut';
 
 /**
  * Left sidebar, large screens only (phones use MobileNav).
@@ -12,7 +13,8 @@ import { NAV_SECTIONS } from './navItems';
  * logo expands it again.
  */
 export function Sidebar({ collapsed, onToggleCollapsed }) {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
+  const logOut = useLogOut();
 
   return (
     <aside
@@ -101,7 +103,7 @@ export function Sidebar({ collapsed, onToggleCollapsed }) {
               </div>
               <button
                 type="button"
-                onClick={signOut}
+                onClick={logOut}
                 aria-label="Log out"
                 title="Log out"
                 className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"

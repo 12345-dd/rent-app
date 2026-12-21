@@ -58,12 +58,13 @@ export function findOrCreatePerson(name) {
   );
 }
 
-/** GET /auth/people: everyone who uses the app or received money, A–Z. */
-export async function listPeople() {
-  const people = await User.find({}, { name: 1 }).lean();
-  return people
-    .map((p) => ({ _id: p._id, name: p.name }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+/**
+ * GET /auth/people: the APP_USERS names, in the order they are listed, for the
+ * "Received by" dropdown. Only logged-in users can see it (the login page
+ * still asks for the name to be typed, so the names stay hidden there).
+ */
+export function listPeople() {
+  return env.APP_USERS.map((name) => ({ name }));
 }
 
 /**

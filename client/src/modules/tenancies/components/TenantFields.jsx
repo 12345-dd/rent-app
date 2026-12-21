@@ -160,7 +160,7 @@ export function MembersField({ control, register, errors }) {
  * ID type, last 4 characters, and the photo. Only the last 4 are typed: the
  * full Aadhaar number is never stored.
  */
-export function IdProofFields({ register, errors, photo, onPhotoChange, existingFile, required }) {
+export function IdProofFields({ register, control, errors, photo, onPhotoChange, existingFile, required }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -168,7 +168,8 @@ export function IdProofFields({ register, errors, photo, onPhotoChange, existing
           label={required ? 'ID proof type' : 'ID proof type (optional)'}
           options={[{ value: '', label: 'Choose…' }, ...ID_PROOF_OPTIONS]}
           error={errors.idType?.message}
-          {...register('idType')}
+          control={control}
+          name="idType"
         />
         <TextField
           label="Last 4 digits / characters"

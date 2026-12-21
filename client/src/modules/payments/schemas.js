@@ -14,17 +14,8 @@ export const paymentFormSchema = z.object({
     .refine((d) => d <= todayISO(), 'The date cannot be in the future'),
   mode: z.enum(['cash', 'upi'], { error: 'Choose cash or UPI' }),
   note: z.string().trim().max(100, 'The note can be at most 100 characters'),
-  // Same rule as a login name (server: auth.validators.js personName).
-  receivedByName: z
-    .string()
-    .transform((s) => s.trim().replace(/\s+/g, ' '))
-    .pipe(
-      z
-        .string()
-        .min(2, 'Enter who received the money')
-        .max(40, 'The name can be at most 40 characters')
-        .regex(/^[\p{L}\p{M} .'-]+$/u, 'The name can only contain letters and spaces'),
-    ),
+  // One of the APP_USERS names, picked from the list (the server checks it too).
+  receivedByName: z.string().min(1, 'Choose who received the money'),
 });
 
 /** Starts with what they owe (if anything), paid today in cash, received by you. */

@@ -11,6 +11,7 @@ import { paiseToInput } from '../../../shared/utils/money';
 import { FLOOR_OPTIONS } from '../constants';
 import { useSaveRoom } from '../queries';
 import { roomFormSchema } from '../schemas';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 // Shared-meter houses: is this room on the main meter, or does it have its own?
 const METER_OPTIONS = [
@@ -40,6 +41,7 @@ export function RoomFormDialog({ open, onClose, house, room, suggestedName, sugg
 
 function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
   const save = useSaveRoom(room?._id);
+  const confirm = useConfirm();
   // A flat's single unit keeps its name and floor; only rent, deposit and meter change.
   const isFlat = house.type === 'flat';
   const {
@@ -61,8 +63,16 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
   });
   const ownMeter = useWatch({ control, name: 'ownMeter' }) === 'own';
 
-  const onSubmit = (data) =>
-    save.mutate(room ? data : { ...data, house: house._id }, { onSuccess: onClose });
+  const onSubmit = async (data) => {
+    const sure = await confirm({
+      title: room ? 'Save the changes?' : 'Add this room?',
+      message: room
+        ? `The changes to ${data.name} in ${house.name} will be saved.`
+        : `${data.name} will be added to ${house.name}.`,
+      confirmLabel: room ? 'Yes, save' : 'Yes, add room',
+    });
+    if (sure) save.mutate(room ? data : { ...data, house: house._id }, { onSuccess: onClose });
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
@@ -78,11 +88,13 @@ function RoomForm({ house, room, suggestedName, suggestedFloor, onClose }) {
           {...register('name')}
         />
         <SelectField
+          control={control}
+          name="floor"
+          valueAsNumber
           label="Floor"
           icon={Layers}
           options={FLOOR_OPTIONS}
           error={errors.floor?.message}
-          {...register('floor', { valueAsNumber: true })}
         />
       </div>
 

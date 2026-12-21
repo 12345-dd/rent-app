@@ -8,6 +8,7 @@ import { TextField } from '../../../shared/ui/TextField';
 import { addDaysISO, formatDay, todayISO } from '../../../shared/utils/date';
 import { useCancelNotice, useGiveNotice } from '../queries';
 import { noticeDefaults, noticeFormSchema } from '../schemas';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 /**
  * Record a notice (the family said they will leave), or change its dates.
@@ -29,6 +30,7 @@ export function NoticeDialog({ open, onClose, tenancy }) {
 
 function NoticeForm({ tenancy, changing, onClose }) {
   const notice = useGiveNotice(tenancy._id);
+  const confirm = useConfirm();
   const period = tenancy.noticePeriodDays;
   const {
     register,
@@ -47,7 +49,14 @@ function NoticeForm({ tenancy, changing, onClose }) {
     },
   });
 
-  const onSubmit = (data) => notice.mutate(data, { onSuccess: onClose });
+  const onSubmit = async (data) => {
+    const sure = await confirm({
+      title: changing ? 'Save the new notice dates?' : 'Save this notice?',
+      message: `${tenancy.tenant.name} will be shown as leaving on ${formatDay(data.lastDate)}.`,
+      confirmLabel: 'Yes, save notice',
+    });
+    if (sure) notice.mutate(data, { onSuccess: onClose });
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">

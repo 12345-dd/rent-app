@@ -13,6 +13,7 @@ import {
   MembersField,
   SectionTitle,
 } from './TenantFields';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 /** Edit the family's details, e.g. fill in what was skipped for an existing tenant. */
 export function EditTenantDialog({ open, onClose, tenant }) {
@@ -26,6 +27,7 @@ export function EditTenantDialog({ open, onClose, tenant }) {
 
 function EditTenantForm({ tenant, onClose }) {
   const update = useUpdateTenant(tenant._id);
+  const confirm = useConfirm();
   const [photo, setPhoto] = useState(null);
   const {
     register,
@@ -34,8 +36,14 @@ function EditTenantForm({ tenant, onClose }) {
     formState: { errors },
   } = useForm({ resolver: zodResolver(editTenantSchema), defaultValues: editTenantDefaults(tenant) });
 
-  const onSubmit = (data) =>
-    update.mutate({ data: toTenantUpdatePayload(data), idPhoto: photo }, { onSuccess: onClose });
+  const onSubmit = async (data) => {
+    const sure = await confirm({
+      title: 'Save the changes?',
+      message: `The family details of ${data.name} will be saved.`,
+      confirmLabel: 'Yes, save',
+    });
+    if (sure) update.mutate({ data: toTenantUpdatePayload(data), idPhoto: photo }, { onSuccess: onClose });
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
@@ -57,6 +65,7 @@ function EditTenantForm({ tenant, onClose }) {
         <SectionTitle title="ID proof" />
         <IdProofFields
           register={register}
+          control={control}
           errors={errors}
           photo={photo}
           onPhotoChange={setPhoto}

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarDays, HandCoins, IndianRupee, NotebookPen, UsersRound } from 'lucide-react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { useAuth, usePeople } from '../../auth';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorBox } from '../../../shared/ui/ErrorBox';
@@ -8,7 +8,8 @@ import { Modal } from '../../../shared/ui/Modal';
 import { OptionCards } from '../../../shared/ui/OptionCards';
 import { SelectField } from '../../../shared/ui/SelectField';
 import { TextField } from '../../../shared/ui/TextField';
-import { todayISO } from '../../../shared/utils/date';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
+import { formatDay, todayISO } from '../../../shared/utils/date';
 import { formatRupees, paiseToInput } from '../../../shared/utils/money';
 import { MODE_OPTIONS } from '../constants';
 import { useRecordPayment } from '../queries';
@@ -24,7 +25,7 @@ export function RecordPaymentDialog({ open, onClose, tenancyId, owes = 0, family
   return (
     <Modal open={open} onClose={onClose} title="Record a payment" description={familyName}>
       {/* Rendered only while open, so the form starts fresh every time. */}
-      <PaymentForm tenancyId={tenancyId} owes={owes} families={families} onClose={onClose} />
+      <PaymentForm tenancyId={tenancyId} owes={owes} familyName={familyName} families={families} onClose={onClose} />
     </Modal>
   );
 }
@@ -32,10 +33,11 @@ export function RecordPaymentDialog({ open, onClose, tenancyId, owes = 0, family
 const familyLabel = (row) =>
   `${row.room.name} · ${row.tenant.name} (${row.house.name})${row.balance > 0 ? ` · owes ${formatRupees(row.balance)}` : ''}`;
 
-function PaymentForm({ tenancyId, owes, families, onClose }) {
+function PaymentForm({ tenancyId, owes, familyName, families, onClose }) {
   const record = useRecordPayment();
   const { user } = useAuth();
   const people = usePeople();
+  const confirm = useConfirm();
   const {
     register,
     handleSubmit,
@@ -47,17 +49,22 @@ function PaymentForm({ tenancyId, owes, families, onClose }) {
     resolver: zodResolver(paymentFormSchema),
     defaultValues: paymentDefaults({ tenancyId, owes, receivedByName: user?.name ?? '' }),
   });
-  const receivedByName = useWatch({ control, name: 'receivedByName' });
 
   // Choosing a family fills in what they owe, unless an amount was typed already.
-  const familyField = register('tenancy', {
-    onChange: (event) => {
-      const row = families?.find((f) => f.tenancy === event.target.value);
-      if (row && !getFieldState('amount').isDirty) setValue('amount', row.balance > 0 ? paiseToInput(row.balance) : '');
-    },
-  });
+  const onFamilyChange = (tenancy) => {
+    const row = families?.find((f) => f.tenancy === tenancy);
+    if (row && !getFieldState('amount').isDirty) setValue('amount', row.balance > 0 ? paiseToInput(row.balance) : '');
+  };
 
-  const onSubmit = (data) => record.mutate(data, { onSuccess: onClose });
+  const onSubmit = async (data) => {
+    const family = familyName ?? families?.find((row) => row.tenancy === data.tenancy)?.tenant.name;
+    const sure = await confirm({
+      title: 'Save this payment?',
+      message: `${formatRupees(data.amount)} from ${family ?? 'this family'}, paid in ${data.mode === 'upi' ? 'UPI' : 'cash'} on ${formatDay(data.paidOn)}, received by ${data.receivedByName}.`,
+      confirmLabel: 'Yes, save',
+    });
+    if (sure) record.mutate(data, { onSuccess: onClose });
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
@@ -72,7 +79,9 @@ function PaymentForm({ tenancyId, owes, families, onClose }) {
             ...families.map((row) => ({ value: row.tenancy, label: familyLabel(row) })),
           ]}
           error={errors.tenancy?.message}
-          {...familyField}
+          control={control}
+          name="tenancy"
+          onChange={onFamilyChange}
         />
       )}
 
@@ -97,38 +106,17 @@ function PaymentForm({ tenancyId, owes, families, onClose }) {
 
       <OptionCards legend="Paid by" options={MODE_OPTIONS} columns={2} error={errors.mode?.message} {...register('mode')} />
 
-      <div>
-        <TextField
-          label="Received by"
-          icon={HandCoins}
-          placeholder="Who took the money"
-          autoComplete="off"
-          error={errors.receivedByName?.message}
-          {...register('receivedByName')}
-        />
-        {people.data?.length > 1 && (
-          <div className="mt-2 flex flex-wrap gap-2" aria-label="Pick who received it">
-            {people.data.map((person) => {
-              const picked = person.name.toLowerCase() === receivedByName?.trim().toLowerCase();
-              return (
-                <button
-                  key={person._id}
-                  type="button"
-                  aria-pressed={picked}
-                  onClick={() => setValue('receivedByName', person.name, { shouldValidate: true })}
-                  className={`min-h-9 rounded-full px-3.5 text-sm font-semibold ring-1 transition-colors ${
-                    picked
-                      ? 'bg-navy-900 text-white ring-navy-900'
-                      : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {person.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <SelectField
+        control={control}
+        name="receivedByName"
+        label="Received by"
+        icon={HandCoins}
+        options={[
+          { value: '', label: 'Who took the money' },
+          ...(people.data ?? []).map((person) => ({ value: person.name, label: person.name })),
+        ]}
+        error={errors.receivedByName?.message}
+      />
 
       <TextField
         label="Note (optional)"

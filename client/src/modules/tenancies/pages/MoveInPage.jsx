@@ -42,6 +42,7 @@ import {
 } from '../constants';
 import { useMoveIn } from '../queries';
 import { moveInDefaults, moveInFormSchema, toMoveInPayload } from '../schemas';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 /** The form is split into short steps; each checks only its own fields before moving on. */
 const STEPS = [
@@ -119,6 +120,7 @@ export function MoveInPage() {
 function MoveInForm({ house, room }) {
   const navigate = useNavigate();
   const moveIn = useMoveIn();
+  const confirm = useConfirm();
   const [kind, setKind] = useState('new');
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState(null);
@@ -184,7 +186,13 @@ function MoveInForm({ house, room }) {
     clearErrors();
   }
 
-  function save(data) {
+  async function save(data) {
+    const sure = await confirm({
+      title: 'Move this family in?',
+      message: `${data.name} will be saved as living in ${room.name}, ${house.name}.`,
+      confirmLabel: 'Yes, move in',
+    });
+    if (!sure) return;
     moveIn.mutate(
       { data: toMoveInPayload(data, { roomId: room._id, isExisting }), idPhoto: photo },
       { onSuccess: (tenancy) => navigate(`/tenants/${tenancy._id}`, { replace: true }) },
@@ -261,6 +269,7 @@ function MoveInForm({ house, room }) {
               />
               <IdProofFields
                 register={register}
+                control={control}
                 errors={errors}
                 photo={photo}
                 onPhotoChange={setPhoto}
@@ -437,12 +446,19 @@ function TermsStep({ register, startDateField, sinceField, control, errors, isEx
             error={errors.rent?.message}
             {...register('rent')}
           />
-          <SelectField label="Rent due on" options={DUE_DAY_OPTIONS} error={errors.dueDay?.message} {...register('dueDay')} />
+          <SelectField
+            control={control}
+            name="dueDay"
+            label="Rent due on"
+            options={DUE_DAY_OPTIONS}
+            error={errors.dueDay?.message}
+          />
           <SelectField
             label="Notice period"
             options={NOTICE_OPTIONS}
             error={errors.noticePeriodDays?.message}
-            {...register('noticePeriodDays')}
+            control={control}
+            name="noticePeriodDays"
           />
         </div>
       </div>

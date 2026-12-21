@@ -2,7 +2,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
 import { formatRupees } from '../../shared/utils/money.js';
 import { listBillsOfTenancies, nextBill, tenanciesWithBillsDueIn } from '../billing/index.js';
-import { findOrCreatePerson } from '../auth/index.js';
+import { allowedUserName, findOrCreatePerson } from '../auth/index.js';
 import { getTenancy, listOpenTenancies } from '../tenancies/index.js';
 import { allocatePayments, buildStatement, ledgerBalance, paymentsPerBill, unpaidBills } from './ledger.calc.js';
 import { Payment } from './payment.model.js';
@@ -192,7 +192,13 @@ export async function recordPayment(input, user) {
     );
   }
 
-  const receiver = input.receivedByName ? await findOrCreatePerson(input.receivedByName) : null;
+  let receiver = null;
+  if (input.receivedByName) {
+    // Only the people who use the app (APP_USERS) can be picked as "received by".
+    const name = allowedUserName(input.receivedByName);
+    if (!name) throw AppError.badRequest('Choose who received the money from the list');
+    receiver = await findOrCreatePerson(name);
+  }
   const payment = await Payment.create({
     tenancy: tenancy._id,
     house: tenancy.house._id,

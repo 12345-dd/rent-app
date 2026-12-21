@@ -10,6 +10,7 @@ import { ELECTRICITY_OPTIONS, PROPERTY_LABEL, PROPERTY_OPTIONS } from '../consta
 import { useSaveHouse } from '../queries';
 import { houseFormSchema, toHousePayload } from '../schemas';
 import { OptionCards } from '../../../shared/ui/OptionCards';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 // A flat is one unit, so splitting a main bill between rooms doesn't apply.
 const FLAT_ELECTRICITY = ELECTRICITY_OPTIONS.filter((o) => o.value !== 'shared').map((o) =>
@@ -33,6 +34,7 @@ export function HouseFormDialog({ open, onClose, house, onSaved }) {
 function HouseForm({ house, onClose, onSaved }) {
   const isNew = !house;
   const save = useSaveHouse(house?._id);
+  const confirm = useConfirm();
   const {
     register,
     handleSubmit,
@@ -58,14 +60,22 @@ function HouseForm({ house, onClose, onSaved }) {
   const isFlat = type === 'flat';
   const isSubmeter = electricityType === 'submeter';
 
-  const onSubmit = (data) =>
+  const onSubmit = async (data) => {
+    const sure = await confirm({
+      title: isNew ? 'Add this house?' : 'Save the changes?',
+      message: isNew
+        ? `${data.name.trim()} will be added${isFlat ? ' as a flat' : ''}.`
+        : `The changes to ${data.name.trim()} will be saved.`,
+      confirmLabel: isNew ? 'Yes, add house' : 'Yes, save',
+    });
+    if (!sure) return;
     save.mutate(toHousePayload(data, isNew), {
       onSuccess: (saved) => {
         onSaved?.(saved);
         onClose();
       },
     });
-
+  };
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <ErrorBox error={save.error} />

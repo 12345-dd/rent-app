@@ -5,6 +5,7 @@ import { useAuth } from '../../modules/auth';
 import { initials } from '../../shared/utils/initials';
 import { InstallAppButton } from '../../shared/pwa/InstallApp';
 import { NAV_SECTIONS } from './navItems';
+import { useLogOut } from './useLogOut';
 
 const ALL_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
 
@@ -105,7 +106,8 @@ function BottomTab({ item }) {
 
 /** Sheet that slides up from the bottom with the profile, all pages and log out. */
 function MenuSheet({ onClose }) {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
+  const logOut = useLogOut();
 
   return (
     <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
@@ -193,7 +195,7 @@ function MenuSheet({ onClose }) {
 
         <button
           type="button"
-          onClick={signOut}
+          onClick={logOut}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 py-3 font-bold text-red-600 transition hover:bg-red-100"
         >
           <LogOut size={18} aria-hidden="true" />

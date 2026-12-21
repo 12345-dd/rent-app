@@ -28,6 +28,7 @@ import { ExtraChargesField } from '../components/ExtraChargesField';
 import { MissingBillsAlert } from '../components/MissingBillsAlert';
 import { useBillingSheet, useGenerateBills, usePreviewBills } from '../queries';
 import { billingDefaults, billingFormSchema, needsMainBill, toBillingPayload, toReading } from '../schemas';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 /** "Was this bill already paid?" for an existing family's month before the app. */
 const PAID_OPTIONS = [
@@ -216,6 +217,7 @@ function BillingForm({ sheet, month, onGenerated }) {
   const onMainMeter = hasShared ? billable.filter((row) => !row.room.ownMeter) : [];
   const preview = usePreviewBills();
   const generate = useGenerateBills();
+  const confirm = useConfirm();
   const [previewData, setPreviewData] = useState(null);
 
   const {
@@ -262,14 +264,21 @@ function BillingForm({ sheet, month, onGenerated }) {
 
   function onGenerate() {
     // Sends the same values that were previewed; the server recalculates them again.
-    handleSubmit((data) =>
+    handleSubmit(async (data) => {
+      const count = previewData?.bills.length ?? 0;
+      const sure = await confirm({
+        title: `Make ${count === 1 ? 'this bill' : `these ${count} bills`}?`,
+        message: `The ${formatMonth(month)} ${count === 1 ? 'bill' : 'bills'} for ${house.name} will be saved. To change one later, delete it and make it again.`,
+        confirmLabel: count === 1 ? 'Yes, make bill' : 'Yes, make bills',
+      });
+      if (!sure) return;
       generate.mutate(payloadFrom(data), {
         onSuccess: (result) => {
           setPreviewData(null);
           onGenerated(result);
         },
-      }),
-    )();
+      });
+    })();
   }
 
   return (

@@ -12,6 +12,7 @@ import { useUpdateTenancy } from '../queries';
 import { editTermsDefaults, editTermsSchema, toTermsPayload } from '../schemas';
 import { SectionTitle } from './TenantFields';
 import { roomHasMeter } from '../../houses';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 /**
  * Edit a family's rent terms: start date, rent, due day, notice period,
@@ -30,6 +31,7 @@ function EditTermsForm({ tenancy, onClose }) {
   const isExisting = tenancy.isExisting;
   const hasSubmeter = roomHasMeter(tenancy.house, tenancy.room);
   const update = useUpdateTenancy(tenancy._id);
+  const confirm = useConfirm();
   const {
     register,
     control,
@@ -41,7 +43,14 @@ function EditTermsForm({ tenancy, onClose }) {
   });
   const balanceKind = useWatch({ control, name: 'balanceKind' });
 
-  const onSubmit = (data) => update.mutate(toTermsPayload(data, { isExisting, hasSubmeter }), { onSuccess: onClose });
+  const onSubmit = async (data) => {
+    const sure = await confirm({
+      title: 'Save the new terms?',
+      message: `Rent and terms of ${tenancy.tenant.name} will be saved. Bills already made stay as they are.`,
+      confirmLabel: 'Yes, save',
+    });
+    if (sure) update.mutate(toTermsPayload(data, { isExisting, hasSubmeter }), { onSuccess: onClose });
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
@@ -78,12 +87,19 @@ function EditTermsForm({ tenancy, onClose }) {
             error={errors.rent?.message}
             {...register('rent')}
           />
-          <SelectField label="Rent due on" options={DUE_DAY_OPTIONS} error={errors.dueDay?.message} {...register('dueDay')} />
+          <SelectField
+            control={control}
+            name="dueDay"
+            label="Rent due on"
+            options={DUE_DAY_OPTIONS}
+            error={errors.dueDay?.message}
+          />
           <SelectField
             label="Notice period"
             options={NOTICE_OPTIONS}
             error={errors.noticePeriodDays?.message}
-            {...register('noticePeriodDays')}
+            control={control}
+            name="noticePeriodDays"
           />
         </div>
       </div>

@@ -8,6 +8,7 @@ import { PwaUpdatePrompt } from './shared/pwa/PwaUpdatePrompt';
 // Catches the browser's install offer before React mounts; marks app vs browser.
 import './shared/pwa/pwaInstall';
 import { AuthProvider } from './modules/auth';
+import { ConfirmProvider } from './shared/ui/confirm/ConfirmProvider';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -25,8 +26,10 @@ createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <App />
-          <PwaUpdatePrompt />
+          <ConfirmProvider>
+            <App />
+            <PwaUpdatePrompt />
+          </ConfirmProvider>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

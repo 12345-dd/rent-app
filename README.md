@@ -95,8 +95,13 @@ password, so nobody can guess which names are allowed. Names are matched ignorin
 letters and extra spaces ("papa" and "Papa" are the same person). Removing a name from
 APP_USERS and restarting the server locks that person out at once, even if they are logged in.
 
-"Received by" on a payment can still be any name (for example someone who never logs in);
-that does not let them log in.
+"Received by" on a payment is picked from a list of the same APP_USERS names (the server
+refuses any other name). The login page still asks for the name to be typed, so the names
+are never shown to someone who isn't logged in.
+
+Every save (house, room, move-in, family details, rent terms, notice, bills, payment,
+move-out), every delete and log out first asks "Are you sure?". Dropdowns are the app's own
+list, not the browser's: a bottom sheet on phones, a list under the field on computers.
 
 ## Tests
 

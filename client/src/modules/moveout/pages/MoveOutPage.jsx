@@ -16,6 +16,7 @@ import { PAYMENT_MODE_OPTIONS, useTenancy } from '../../tenancies';
 import { SettlementPreview } from '../components/SettlementPreview';
 import { useMoveOut, useSettlementPreview } from '../queries';
 import { moveOutDefaults, moveOutFormSchema, refundFormSchema, toSettlementPayload } from '../schemas';
+import { useConfirm } from '../../../shared/ui/confirm/ConfirmContext';
 
 /**
  * Move-out, in three parts on one screen:
@@ -193,12 +194,20 @@ function ConfirmForm({ tenancy, payload, refund }) {
     defaultValues: { refundMode: 'cash', refundedOn: todayISO() },
   });
 
-  const confirm = (refundData) =>
+  const askConfirm = useConfirm();
+  const confirm = async (refundData) => {
+    const sure = await askConfirm({
+      title: 'Move this family out?',
+      message: `${tenancy.tenant.name} will be moved out and the room becomes empty${refund > 0 ? `. ${formatRupees(refund)} is refunded from the deposit` : ''}. This can't be undone.`,
+      confirmLabel: 'Yes, move out',
+      tone: 'danger',
+    });
+    if (!sure) return;
     moveOut.mutate(
       { ...payload, expectedRefund: refund, ...(refund > 0 ? refundData : { refundMode: null, refundedOn: null }) },
       { onSuccess: () => navigate(`/tenants/${tenancy._id}`) },
     );
-
+  };
   // With nothing to refund there is nothing to ask: confirm straight away.
   const onSubmit =
     refund > 0
