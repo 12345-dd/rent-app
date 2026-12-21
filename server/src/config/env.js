@@ -41,10 +41,29 @@ const envSchema = z.object({
           'a name is listed twice',
         ),
     ),
+  // Shown as "Admin" (names from APP_USERS, comma separated). Everyone else is a "Family member".
+  APP_ADMINS: z
+    .string()
+    .default('')
+    .transform((text) =>
+      text
+        .split(',')
+        .map((name) => name.trim().replace(/\s+/g, ' '))
+        .filter(Boolean),
+    ),
   CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = envSchema
+  .superRefine((env, ctx) => {
+    const users = new Set(env.APP_USERS.map((n) => n.toLowerCase()));
+    for (const name of env.APP_ADMINS) {
+      if (!users.has(name.toLowerCase())) {
+        ctx.addIssue({ code: 'custom', path: ['APP_ADMINS'], message: `"${name}" is not in APP_USERS` });
+      }
+    }
+  })
+  .safeParse(process.env);
 
 if (!parsed.success) {
   console.error('Invalid environment configuration:');

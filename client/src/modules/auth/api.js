@@ -5,7 +5,7 @@ export function login({ name, password }) {
   return api.post('/auth/login', { name, password });
 }
 
-/** @returns {Promise<{ user: { id: string, name: string } }>} */
+/** @returns {Promise<{ user: { id: string, name: string, role: 'admin' | 'member' } }>} */
 export function getMe() {
   return api.get('/auth/me');
 }

@@ -1,5 +1,5 @@
 import { BarChart3, Table2 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { formatMonth } from '../../../shared/utils/date';
 import { formatRupees, formatRupeesShort } from '../../../shared/utils/money';
 
@@ -31,12 +31,14 @@ function barPath(x, y, w, h) {
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 }
 
-/** The chart's own width, so it redraws crisply at any screen size (no stretched text). */
+/**
+ * The chart's own width, so it redraws crisply at any screen size (no stretched text).
+ * A callback ref, not useRef + effect: the chart box is removed by "Show as table"
+ * and a new one appears with "Show chart", and each new box must be measured.
+ */
 function useWidth() {
-  const ref = useRef(null);
   const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
+  const ref = useCallback((el) => {
     if (!el) return undefined;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
     observer.observe(el);

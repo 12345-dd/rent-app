@@ -1,7 +1,7 @@
 import { LayoutGrid, LogOut, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
-import { useAuth } from '../../modules/auth';
+import { roleLabel, useAuth } from '../../modules/auth';
 import { initials } from '../../shared/utils/initials';
 import { InstallAppButton } from '../../shared/pwa/InstallApp';
 import { NAV_SECTIONS } from './navItems';
@@ -128,7 +128,7 @@ function MenuSheet({ onClose }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold">{user?.name}</p>
-            <p className="text-xs text-slate-300">Family member</p>
+            <p className="text-xs text-slate-300">{roleLabel(user)}</p>
           </div>
           <button
             type="button"

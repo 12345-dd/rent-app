@@ -26,6 +26,16 @@ export function allowedUserName(name) {
   return env.APP_USERS.find((allowed) => toMatchKey(allowed) === key) ?? null;
 }
 
+/**
+ * 'admin' for the names in APP_ADMINS, 'member' for everyone else. Read from
+ * the settings on every request (not saved in the token or the database), so
+ * changing APP_ADMINS and restarting takes effect at once.
+ */
+export function roleOf(name) {
+  const key = toMatchKey(name);
+  return env.APP_ADMINS.some((admin) => toMatchKey(admin) === key) ? 'admin' : 'member';
+}
+
 export function signToken(user) {
   return jwt.sign({ sub: user._id.toString(), name: user.name }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN,
@@ -81,5 +91,5 @@ export async function login({ name, password }) {
 
   // Saved with the spelling from APP_USERS, e.g. "papa" is shown as "Papa".
   const user = await findOrCreatePerson(allowedName);
-  return { token: signToken(user), user: user.toJSON() };
+  return { token: signToken(user), user: { ...user.toJSON(), role: roleOf(user.name) } };
 }

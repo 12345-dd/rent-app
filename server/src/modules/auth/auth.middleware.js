@@ -1,10 +1,10 @@
 import { User } from './user.model.js';
-import { allowedUserName, verifyToken } from './auth.service.js';
+import { allowedUserName, roleOf, verifyToken } from './auth.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
 
 /**
  * Requires a valid `Authorization: Bearer <token>` header.
- * On success, `req.user` is { id, name } and can be used for
+ * On success, `req.user` is { id, name, role } and can be used for
  * receivedBy / enteredBy / createdBy on money-related records.
  *
  * We also look the user up in the database, not only trust the token, so that
@@ -29,6 +29,6 @@ export async function requireAuth(req, _res, next) {
     throw AppError.unauthorized('You no longer have access to this app');
   }
 
-  req.user = { id: user._id, name: user.name };
+  req.user = { id: user._id, name: user.name, role: roleOf(user.name) };
   next();
 }

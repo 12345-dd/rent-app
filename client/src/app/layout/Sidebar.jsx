@@ -1,6 +1,6 @@
 import { LogOut, PanelLeftClose } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
-import { useAuth } from '../../modules/auth';
+import { roleLabel, useAuth } from '../../modules/auth';
 import { initials } from '../../shared/utils/initials';
 import { Logo } from '../../shared/ui/Logo';
 import { InstallAppButton } from '../../shared/pwa/InstallApp';
@@ -99,7 +99,7 @@ export function Sidebar({ collapsed, onToggleCollapsed }) {
                 <p className="truncate text-[13px] leading-tight font-bold text-slate-900">
                   {user?.name}
                 </p>
-                <p className="mt-0.5 text-[11px] font-medium text-slate-500">Family member</p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-500">{roleLabel(user)}</p>
               </div>
               <button
                 type="button"

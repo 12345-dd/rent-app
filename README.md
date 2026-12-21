@@ -99,6 +99,11 @@ APP_USERS and restarting the server locks that person out at once, even if they 
 refuses any other name). The login page still asks for the name to be typed, so the names
 are never shown to someone who isn't logged in.
 
+Under each person's name the app shows **Admin** for the names in **APP_ADMINS** (for example
+`APP_ADMINS=Mayur`) and **Family member** for everyone else. It is only a label: everyone can
+do the same things. A name in APP_ADMINS that isn't in APP_USERS stops the server with a clear
+message, and a change shows after a restart, without logging in again.
+
 Every save (house, room, move-in, family details, rent terms, notice, bills, payment,
 move-out), every delete and log out first asks "Are you sure?". Dropdowns are the app's own
 list, not the browser's: a bottom sheet on phones, a list under the field on computers.

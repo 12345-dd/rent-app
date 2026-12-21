@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { setUnauthorizedHandler } from '../../shared/api/client';
 import { authStorage } from '../../shared/utils/authStorage';
 import { AuthContext } from './AuthContext';
+import { useMe } from './queries';
 
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
@@ -25,9 +26,18 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(() => {});
   }, [signOut]);
 
+  // The saved user, refreshed from the server (e.g. a new role) once the app opens.
+  const me = useMe(Boolean(session));
+  const freshUser = me.data?.user;
+
   const value = useMemo(
-    () => ({ user: session?.user ?? null, isLoggedIn: Boolean(session), signIn, signOut }),
-    [session, signIn, signOut],
+    () => ({
+      user: session ? { ...session.user, ...freshUser } : null,
+      isLoggedIn: Boolean(session),
+      signIn,
+      signOut,
+    }),
+    [session, freshUser, signIn, signOut],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
