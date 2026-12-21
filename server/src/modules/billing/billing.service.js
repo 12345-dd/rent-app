@@ -647,6 +647,13 @@ export async function saveFinalBills({ tenancy, bills, finalReading, dueDate, us
   );
 }
 
+/** Month-end report: the tenancies with a bill due in `month` (by due date), moved out or not. */
+export function tenanciesWithBillsDueIn(month) {
+  return Bill.distinct('tenancy', {
+    dueDate: { $gte: isoToDate(`${month}-01`), $lt: isoToDate(`${addMonths(month, 1)}-01`) },
+  });
+}
+
 /** Every bill of these tenancies, oldest month first. Used by payments (the ledger). */
 export function listBillsOfTenancies(tenancyIds) {
   return Bill.find({ tenancy: { $in: tenancyIds } })

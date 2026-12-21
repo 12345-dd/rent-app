@@ -131,6 +131,12 @@
   size: A4;
   margin: 0;
 }
+/* The month-end report can run over several pages, so its pages keep a
+   margin at the top and bottom (see ReportPage: `[page:report]`). */
+@page report {
+  size: A4;
+  margin: 10mm 0;
+}
 @media print {
   body {
     print-color-adjust: exact;

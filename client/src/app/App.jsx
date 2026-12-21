@@ -1,7 +1,7 @@
 import { Route, Routes } from 'react-router';
 import { LoginPage, ProtectedRoute } from '../modules/auth';
 import { BillingPage, BillPage } from '../modules/billing';
-import { DashboardPage } from '../modules/dashboard';
+import { DashboardPage, ReportPage } from '../modules/dashboard';
 import { HouseDetailPage, HousesPage } from '../modules/houses';
 import { MoveInPage, PastTenantsPage, TenancyDetailPage, TenantsPage } from '../modules/tenancies';
 import { MoveOutPage } from '../modules/moveout';
@@ -28,6 +28,7 @@ export default function App() {
           <Route path="billing" element={<BillingPage />} />
           <Route path="bills/:billId" element={<BillPage />} />
           <Route path="payments" element={<PaymentsPage />} />
+          <Route path="report" element={<ReportPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

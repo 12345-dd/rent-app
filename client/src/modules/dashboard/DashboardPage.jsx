@@ -7,6 +7,7 @@ import { ErrorBox } from '../../shared/ui/ErrorBox';
 import { formatLongDate, greeting, monthName } from '../../shared/utils/date';
 import { formatRupees } from '../../shared/utils/money';
 import { CollectionChart } from './components/CollectionChart';
+import { MonthEndReport } from './components/MonthEndReport';
 import { RecentPayments } from './components/RecentPayments';
 import { StatTiles } from './components/StatTiles';
 import { useDashboard } from './queries';
@@ -96,6 +97,7 @@ export function DashboardPage() {
       {data && !isEmpty && (
         <>
           <StatTiles data={data} />
+          <MonthEndReport />
           <MissingBillsAlert showAllClear />
           <RentStatusList />
           <div className="grid gap-5 sm:gap-6 lg:grid-cols-5">

@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import { addMonths, dateToISO, isoToDate, monthLabel, todayISO } from '../../shared/utils/date.js';
 import { formatRupees } from '../../shared/utils/money.js';
-import { listBillsOfTenancies, nextBill } from '../billing/index.js';
+import { listBillsOfTenancies, nextBill, tenanciesWithBillsDueIn } from '../billing/index.js';
 import { findOrCreatePerson } from '../auth/index.js';
 import { getTenancy, listOpenTenancies } from '../tenancies/index.js';
 import { allocatePayments, buildStatement, ledgerBalance, paymentsPerBill, unpaidBills } from './ledger.calc.js';
@@ -223,6 +223,76 @@ export async function recordPaidBills(list, user, session) {
     })),
     { session },
   );
+}
+
+/**
+ * Month-end report: every family living here now, plus anyone who moved out
+ * with a bill due in `month`. For each: the bills due in that month and how
+ * much of them is paid (oldest dues are paid first, as in the rent account),
+ * what they paid during the month, and what they owe in all today.
+ * Status: paid, part (some paid), unpaid, settled (moved out: settled from
+ * the deposit) or none (no bill due in that month).
+ */
+export async function monthReport(month, today = todayISO()) {
+  const open = await listOpenTenancies();
+  const openIds = new Set(open.map((t) => String(t._id)));
+  const movedOut = (await tenanciesWithBillsDueIn(month)).filter((id) => !openIds.has(String(id)));
+  const tenancies = [...open, ...(await Promise.all(movedOut.map((id) => getTenancy(id))))];
+  const ids = tenancies.map((t) => t._id);
+  const [bills, payments] = await Promise.all([
+    listBillsOfTenancies(ids),
+    Payment.find({ tenancy: { $in: ids } }).populate({ path: 'receivedBy', select: 'name' }).lean(),
+  ]);
+  const inMonth = (iso) => iso.startsWith(month);
+
+  const rows = tenancies.map((tenancy) => {
+    const key = String(tenancy._id);
+    const own = (items) => items.filter((x) => String(x.tenancy) === key);
+    const { allocation, balance } = account({ tenancy, bills: own(bills), payments: own(payments), today });
+    const due = allocation.bills.filter((b) => inMonth(b.dueDate));
+    const billed = due.reduce((s, b) => s + b.total, 0);
+    const paidOfBills = due.reduce((s, b) => s + b.paid, 0);
+    const left = billed - paidOfBills;
+    const status =
+      due.length === 0
+        ? 'none'
+        : tenancy.status === 'closed'
+          ? 'settled'
+          : left === 0
+            ? 'paid'
+            : paidOfBills > 0
+              ? 'part'
+              : 'unpaid';
+    return {
+      tenancy: tenancy._id,
+      tenant: { name: tenancy.tenant.name },
+      room: { name: tenancy.room.name, floor: tenancy.room.floor },
+      house: { _id: tenancy.house._id, name: tenancy.house.name },
+      movedOut: tenancy.status === 'closed',
+      bills: due.map((b) => ({ month: b.month, number: b.number, total: b.total, paid: b.paid, due: b.due, dueDate: b.dueDate })),
+      billed,
+      paid: paidOfBills,
+      // A family who moved out was settled from the deposit: nothing is left to collect.
+      unpaid: tenancy.status === 'closed' ? 0 : left,
+      late: tenancy.status !== 'closed' && due.some((b) => b.due > 0 && b.dueDate < today),
+      paidInMonth: own(payments)
+        .filter((p) => inMonth(dateToISO(p.paidOn)))
+        .reduce((s, p) => s + p.amount, 0),
+      balance: tenancy.status === 'closed' ? 0 : balance,
+      deposit: tenancy.status === 'closed' ? 0 : (tenancy.deposit?.amount ?? 0),
+      status,
+    };
+  });
+
+  const order = { unpaid: 0, part: 1, paid: 2, none: 3, settled: 4 };
+  rows.sort(
+    (a, b) =>
+      collator.compare(a.house.name, b.house.name) ||
+      order[a.status] - order[b.status] ||
+      a.room.floor - b.room.floor ||
+      collator.compare(a.room.name, b.room.name),
+  );
+  return rows;
 }
 
 /** DELETE /payments/:id: removes a payment entered by mistake. */

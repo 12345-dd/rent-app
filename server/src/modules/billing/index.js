@@ -15,6 +15,7 @@ export {
   registerBillDeleteGuard,
   registerPaidBillRecorder,
   sumBillsDueByMonth,
+  tenanciesWithBillsDueIn,
 } from './billing.service.js';
 export { nextBill } from './billing.calc.js';
 // Used by move-out (the final bills).

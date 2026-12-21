@@ -1,7 +1,7 @@
 import { addMonths, currentMonth, todayISO } from '../../shared/utils/date.js';
 import { sumBillsDueByMonth } from '../billing/index.js';
 import { countHousesAndRooms } from '../houses/index.js';
-import { listRecentPayments, listRentStatus, sumPaymentsByMonth } from '../payments/index.js';
+import { listPayments, listRecentPayments, listRentStatus, monthReport, sumPaymentsByMonth } from '../payments/index.js';
 import { listOpenTenancies } from '../tenancies/index.js';
 
 const HISTORY_MONTHS = 6;
@@ -64,5 +64,54 @@ export async function getDashboard(today = todayISO()) {
     deposits: tenancies.reduce((s, t) => s + (t.deposit?.amount ?? 0), 0),
     history,
     recentPayments,
+  };
+}
+
+/**
+ * GET /dashboard/report?month=2026-12: the month-end report, printed or saved
+ * as a PDF around the end of the month. "December" means rent collected in
+ * December: the bills due in December (the November bills), like the
+ * "Billed for December" tile, and the money received during December.
+ */
+export async function getMonthlyReport(month, today = todayISO()) {
+  const [families, received] = await Promise.all([monthReport(month, today), listPayments({ month })]);
+  const billedFamilies = families.filter((f) => f.status !== 'none');
+  // "Families paid" counts families living here now; moved-out ones are settled from their deposit.
+  const livingBilled = billedFamilies.filter((f) => !f.movedOut);
+  const sum = (rows, key) => rows.reduce((s, row) => s + row[key], 0);
+
+  return {
+    month,
+    today,
+    totals: {
+      families: families.filter((f) => !f.movedOut).length,
+      bills: billedFamilies.length,
+      // Of the families living here with a bill due this month, how many paid it in full.
+      livingBilled: livingBilled.length,
+      paidFamilies: livingBilled.filter((f) => f.status === 'paid').length,
+      movedOut: billedFamilies.length - livingBilled.length,
+      billed: sum(billedFamilies, 'billed'),
+      paid: sum(billedFamilies, 'paid'),
+      fromDeposit: billedFamilies.filter((f) => f.status === 'settled').reduce((s, f) => s + f.billed - f.paid, 0),
+      unpaid: sum(families, 'unpaid'),
+      // Everything they owe today (older months too), and money paid ahead.
+      owed: families.reduce((s, f) => s + Math.max(0, f.balance), 0),
+      advance: families.reduce((s, f) => s + Math.max(0, -f.balance), 0),
+      received: received.total,
+      receivedByMode: received.byMode,
+      deposits: sum(families, 'deposit'),
+    },
+    families,
+    payments: received.payments.map((p) => ({
+      _id: p._id,
+      paidOn: p.paidOn,
+      amount: p.amount,
+      mode: p.mode,
+      note: p.note,
+      receivedBy: p.receivedBy?.name ?? null,
+      tenant: p.tenancy?.tenant?.name ?? null,
+      room: p.tenancy?.room?.name ?? null,
+      house: p.house?.name ?? null,
+    })),
   };
 }
