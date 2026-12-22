@@ -55,7 +55,7 @@ const envSchema = z.object({
   // trailing "/", so one pasted with it ("https://x.vercel.app/") is trimmed.
   CLIENT_ORIGIN: z
     .url()
-    .default('http://localhost:5173')
+    .default('http://localhost:5174')
     .transform((url) => url.replace(/\/+$/, '')),
 });
 

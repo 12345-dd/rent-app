@@ -74,7 +74,7 @@ npm run dev               # API on http://localhost:5000
 # 2. Client (second terminal)
 cd client
 npm install
-npm run dev               # app on http://localhost:5173
+npm run dev               # app on http://localhost:5174
 ```
 
 Generate a JWT secret with:

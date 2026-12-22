@@ -58,8 +58,9 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5173,
-    // Fail instead of silently moving to 5174: the server's CORS only allows 5173.
+    port: 5174,
+    // Fail instead of silently moving to another port: the server's CORS only allows 5174.
+    // 5174, not 5173: the HRMS project uses 5173 on this machine.
     strictPort: true,
   },
 });

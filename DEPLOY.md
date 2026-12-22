@@ -82,7 +82,7 @@ empty Atlas database, if you ever decide you want that.)
    | `APP_PASSWORD` | the family password (a strong one: this is now on the internet) |
    | `APP_USERS` | `Mayur, Ritesh, Santosh, Nandu` |
    | `APP_ADMINS` | `Mayur` |
-   | `CLIENT_ORIGIN` | `http://localhost:5173` for now; you set the Vercel address in step 5 |
+   | `CLIENT_ORIGIN` | `http://localhost:5174` for now; you set the Vercel address in step 5 |
 
    Don't set `PORT`: Render sets it.
 4. *Advanced* → **Health Check Path**: `/api/health`.
